@@ -7,7 +7,7 @@ const AlumniLogin = () => (
     role="alumni"
     title="Alumni Login"
     subtitle="Sign in to access your alumni dashboard"
-    emailPlaceholder="alumni@university.edu"
+    emailPlaceholder="Enter your email address"
     icon={Briefcase}
     accent={{
       topBar: 'from-emerald-500 via-teal-500 to-green-400',

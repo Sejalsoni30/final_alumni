@@ -44,9 +44,8 @@ const ComposeMessage = () => {
     }
   };
 
-  const filteredUsers = users.filter(u => 
-    u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    u.email.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredUsers = users.filter((u) =>
+    u.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -81,7 +80,7 @@ const ComposeMessage = () => {
                 <option value="">Select a recipient</option>
                 {filteredUsers.map((u) => (
                   <option key={u._id} value={u._id}>
-                    {u.name} ({u.role}) - {u.email}
+                    {u.name} ({u.role})
                   </option>
                 ))}
               </select>

@@ -337,8 +337,8 @@ const Layout = () => {
                       <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         {user?.name}
                       </p>
-                      <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {user?.email}
+                      <p className="truncate text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
+                        {user?.role || 'Member'} account
                       </p>
                     </div>
                     <Link

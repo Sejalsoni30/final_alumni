@@ -208,7 +208,7 @@ const RegisterPage = () => {
                   type="email"
                   label="Email address"
                   required
-                  placeholder="aarav@spuvvn.edu"
+                  placeholder="Enter your email address"
                   error={errors.email?.message}
                   {...register('email', {
                     required: 'Email address is required',

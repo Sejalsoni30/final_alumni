@@ -9,7 +9,7 @@ const AdminLogin = () => (
     subtitle="Sign in to access admin dashboard"
     emailLabel="Admin Email"
     passwordLabel="Admin Password"
-    emailPlaceholder="admin@university.edu"
+    emailPlaceholder="Enter admin email address"
     passwordPlaceholder="Enter admin password"
     icon={Shield}
     accent={{

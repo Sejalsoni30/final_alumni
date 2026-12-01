@@ -591,7 +591,10 @@ const JobsPage = ({ myPosted = false }) => {
                         {applicant.name || 'Student Applicant'}
                       </p>
                       <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                        {applicant.email || 'Email unavailable'}
+                        {applicant.profile?.branch || 'Student'}
+                        {applicant.profile?.graduationYear
+                          ? ` · Class of ${applicant.profile.graduationYear}`
+                          : ''}
                       </p>
                       {app.appliedAt && (
                         <p className="mt-1 text-[11px] text-zinc-400">

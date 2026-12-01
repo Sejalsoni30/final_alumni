@@ -125,7 +125,8 @@ const SettingsPage = () => {
                   Signed-in Account
                 </p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {user?.email} · Role: <span className="capitalize">{user?.role}</span>
+                  Signed in as {user?.name} · Role:{' '}
+                  <span className="capitalize">{user?.role}</span>
                 </p>
               </div>
               <Badge variant="neutral" className="capitalize">

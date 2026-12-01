@@ -142,7 +142,10 @@ const ProfilePage = () => {
                   {user?.role}
                 </Badge>
               </div>
-              <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{user?.email}</p>
+              <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+                {user?.profile?.branch || 'Sardar Patel University'}
+                {user?.profile?.graduationYear ? ` · Class of ${user.profile.graduationYear}` : ''}
+              </p>
             </div>
           </div>
 
@@ -153,7 +156,6 @@ const ProfilePage = () => {
               error={errors.name?.message}
               {...register('name', { required: 'Full name is required' })}
             />
-            <Input label="Email address" disabled {...register('email')} />
             <Input label="Phone number" disabled={!editing} {...register('phone')} />
             <Input label="Location" disabled={!editing} placeholder="City, Country" {...register('location')} />
             <Input label="Batch / Graduation year" type="number" disabled={!editing} {...register('graduationYear')} />
