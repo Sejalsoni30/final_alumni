@@ -1,26 +1,58 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import {
+  ArrowLeft,
+  Bookmark,
+  Building2,
+  Clock,
+  ExternalLink,
+  MapPin,
+  Send,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { MapPin, Clock, Building, ArrowLeft, Send } from 'lucide-react';
+import { workspaceService } from '../../services/workspaceService';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  SkeletonCard,
+} from '../../components/ui';
+
+const APP_STATUS_BADGE = {
+  applied: { label: 'Applied', variant: 'neutral' },
+  shortlisted: { label: 'Shortlisted', variant: 'accent' },
+  selected: { label: 'Selected', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'danger' },
+};
 
 const JobDetails = () => {
   const { id } = useParams();
-  const { api, user } = useAuth();
+  const { user } = useAuth();
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [applying, setApplying] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
 
   const fetchJob = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const response = await api.get(`/jobs/${id}`);
-      setJob(response.data);
-    } catch (error) {
-      console.error('Failed to fetch job:', error);
+      const data = await workspaceService.fetchJob(id);
+      setJob(data);
+      const savedIds = workspaceService.getBookmarkedIds('job', user?._id);
+      setIsSaved(savedIds.includes(id));
+    } catch (err) {
+      console.error('Failed to fetch job:', err);
+      setError('Could not load this job posting.');
     } finally {
       setLoading(false);
     }
-  }, [api, id]);
+  }, [id, user?._id]);
 
   useEffect(() => {
     fetchJob();
@@ -28,224 +60,194 @@ const JobDetails = () => {
 
   const handleApply = async () => {
     if (user?.role !== 'student') {
-      alert('Only students can apply for jobs');
+      toast.error('Only students can submit job applications');
       return;
     }
 
     setApplying(true);
     try {
-      await api.post(`/jobs/${id}/apply`);
-      alert('Application submitted successfully!');
-      fetchJob(); // Refresh to update application status
-    } catch (error) {
-      console.error('Failed to apply:', error);
-      alert(error.response?.data?.message || 'Failed to apply');
+      await workspaceService.applyToJob(id);
+      toast.success('Application submitted');
+      await fetchJob();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to submit application');
     } finally {
       setApplying(false);
     }
   };
 
+  const handleToggleBookmark = () => {
+    const { saved } = workspaceService.toggleBookmark('job', user?._id, id);
+    setIsSaved(saved);
+    toast.success(saved ? 'Job saved to bookmarks' : 'Removed from saved jobs');
+  };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
+      <div className="space-y-4">
+        <SkeletonCard />
+        <SkeletonCard />
       </div>
     );
+  }
+
+  if (error) {
+    return <ErrorState message={error} onRetry={fetchJob} />;
   }
 
   if (!job) {
     return (
-      <div className="text-center py-12">
-        <h3 className="text-lg font-medium text-gray-900 mb-2">Job not found</h3>
-        <Link to="/jobs" className="btn btn-primary">
-          Back to Jobs
-        </Link>
-      </div>
+      <EmptyState
+        title="Job posting not found"
+        description="This listing may have been removed or closed."
+        action={
+          <Link to="/jobs">
+            <Button variant="primary" size="sm">
+              Back to Jobs
+            </Button>
+          </Link>
+        }
+      />
     );
   }
 
-  const hasApplied = job.applications.some(app => app.user._id === user?._id);
+  const myApp = (job.applications || []).find(
+    (app) => String(app.user?._id || app.user) === String(user?._id)
+  );
+  const currentStage = myApp
+    ? workspaceService.getApplicationStatus(job._id, user?._id, myApp.status)
+    : null;
+  const stageBadge = currentStage ? APP_STATUS_BADGE[currentStage] || APP_STATUS_BADGE.applied : null;
 
   return (
     <div className="space-y-6">
-      {/* Back Button */}
-      <Link to="/jobs" className="inline-flex items-center text-gray-600 hover:text-gray-900">
-        <ArrowLeft className="w-4 h-4 mr-1" />
-        Back to Jobs
+      <Link
+        to="/jobs"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+        Back to Jobs & Internships
       </Link>
 
-      {/* Job Header */}
-      <div className="card">
-        <div className="border-b border-gray-200 pb-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 mb-2">{job.title}</h1>
-              <p className="text-lg text-gray-600 mb-4">{job.company}</p>
-              
-              <div className="flex flex-wrap gap-4 mb-4">
-                <span className="flex items-center text-sm text-gray-500">
-                  <Building className="w-4 h-4 mr-1" />
-                  {job.type}
-                </span>
-                <span className="flex items-center text-sm text-gray-500">
-                  <MapPin className="w-4 h-4 mr-1" />
-                  {job.location}
-                </span>
-                <span className="flex items-center text-sm text-gray-500">
-                  <Clock className="w-4 h-4 mr-1" />
-                  Apply by: {new Date(job.applicationDeadline).toLocaleDateString()}
-                </span>
-              </div>
+      <Card padding="p-6 sm:p-8">
+        <div className="flex flex-col gap-5 border-b border-zinc-200 dark:border-zinc-800 pb-6 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral">{job.type}</Badge>
+              <Badge variant="neutral">{job.experience}</Badge>
+              {job.status === 'closed' && <Badge variant="danger">Closed</Badge>}
+              {stageBadge && <Badge variant={stageBadge.variant}>{stageBadge.label}</Badge>}
+            </div>
+            <h1 className="mt-3 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+              {job.title}
+            </h1>
+            <p className="mt-1 text-base text-zinc-600 dark:text-zinc-400">{job.company}</p>
 
-              <div className="flex items-center space-x-4">
-                <span className={`badge ${
-                  job.type === 'full-time' ? 'badge-primary' :
-                  job.type === 'part-time' ? 'badge-secondary' :
-                  job.type === 'internship' ? 'badge-success' :
-                  'badge-warning'
-                }`}>
-                  {job.type}
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {job.location}
+              </span>
+              {job.applicationDeadline && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Deadline: {new Date(job.applicationDeadline).toLocaleDateString()}
                 </span>
-                <span className={`badge ${
-                  job.experience === 'entry-level' ? 'badge-success' :
-                  job.experience === 'mid-level' ? 'badge-warning' :
-                  'badge-primary'
-                }`}>
-                  {job.experience}
+              )}
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {job.applications?.length || 0} applicants
+              </span>
+              {job.postedBy?.name && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Posted by {job.postedBy.name}
                 </span>
-              </div>
+              )}
             </div>
-            
-            <div className="text-right">
-              <p className="text-sm text-gray-500 mb-2">Posted by</p>
-              <p className="font-medium text-gray-900">{job.postedBy.name}</p>
-              <p className="text-sm text-gray-600">{job.postedBy.profile.currentCompany}</p>
-            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={
+                <Bookmark
+                  className="h-3.5 w-3.5"
+                  fill={isSaved ? 'currentColor' : 'none'}
+                  strokeWidth={1.75}
+                />
+              }
+              onClick={handleToggleBookmark}
+            >
+              {isSaved ? 'Saved' : 'Save'}
+            </Button>
+
+            {user?.role === 'student' && !myApp && job.status !== 'closed' && (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={applying}
+                leftIcon={<Send className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                onClick={handleApply}
+              >
+                Apply Now
+              </Button>
+            )}
+
+            {job.applicationLink && (
+              <a href={job.applicationLink} target="_blank" rel="noreferrer">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+                >
+                  External Link
+                </Button>
+              </a>
+            )}
           </div>
         </div>
 
-        {/* Job Details */}
-        <div className="py-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Job Description</h2>
-          <p className="text-gray-700 mb-6">{job.description}</p>
+        <div className="mt-6 space-y-6">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Role Description
+            </h2>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {job.description}
+            </p>
+          </div>
 
-          {job.responsibilities && job.responsibilities.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Responsibilities</h3>
-              <ul className="list-disc list-inside space-y-2 text-gray-700">
-                {job.responsibilities.map((responsibility, index) => (
-                  <li key={index}>{responsibility}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {job.requirements && job.requirements.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Requirements</h3>
-              <ul className="list-disc list-inside space-y-2 text-gray-700">
-                {job.requirements.map((requirement, index) => (
-                  <li key={index}>{requirement}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {job.skills && job.skills.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Skills Required</h3>
-              <div className="flex flex-wrap gap-2">
-                {job.skills.map((skill, index) => (
-                  <span key={index} className="badge badge-secondary">
-                    {skill}
-                  </span>
+          {job.skillsRequired?.length > 0 && (
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Required Skills
+              </h2>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {job.skillsRequired.map((sk) => (
+                  <Badge key={sk} variant="neutral">
+                    {sk}
+                  </Badge>
                 ))}
               </div>
             </div>
           )}
 
           {job.salary && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Salary Range</h3>
-              <p className="text-gray-700">
-                {job.salary.currency} {job.salary.min?.toLocaleString()} 
-                {job.salary.max && ` - ${job.salary.max.toLocaleString()}`}
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Compensation Range
+              </p>
+              <p className="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {job.salary.min || job.salary.max
+                  ? `${job.salary.currency || 'INR'} ${job.salary.min || ''} - ${job.salary.max || ''}`
+                  : String(job.salary)}
               </p>
             </div>
           )}
         </div>
-
-        {/* Apply Section */}
-        <div className="border-t border-gray-200 pt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">
-                Application Deadline: {new Date(job.applicationDeadline).toLocaleDateString()}
-              </p>
-              {hasApplied && (
-                <p className="text-sm text-green-600 font-medium">
-                  You have already applied for this position
-                </p>
-              )}
-            </div>
-            
-            <div className="flex space-x-3">
-              <a
-                href={job.applicationLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-              >
-                Apply on Company Site
-              </a>
-              
-              {user?.role === 'student' && !hasApplied && (
-                <button
-                  onClick={handleApply}
-                  disabled={applying}
-                  className="btn btn-primary"
-                >
-                  {applying ? (
-                    <>
-                      <LoadingSpinner size="small" className="mr-2" />
-                      Applying...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4 mr-2" />
-                      Apply Now
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Application Stats (for job poster) */}
-      {job.postedBy._id === user?._id && (
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Application Statistics</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="text-center">
-              <p className="text-2xl font-bold text-primary-600">{job.applications.length}</p>
-              <p className="text-sm text-gray-600">Total Applications</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-bold text-success-600">
-                {job.applications.filter(app => app.status === 'pending').length}
-              </p>
-              <p className="text-sm text-gray-600">Pending Review</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-bold text-gray-600">{job.views}</p>
-              <p className="text-sm text-gray-600">Total Views</p>
-            </div>
-          </div>
-        </div>
-      )}
+      </Card>
     </div>
   );
 };

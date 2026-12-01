@@ -1,11 +1,39 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  Activity,
+  BookOpen,
+  Briefcase,
+  Calendar,
+  FileText,
+  MessageSquare,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { BarChart3, Users, Briefcase, FileText, Calendar, TrendingUp, Activity, Eye, UserCheck, BookOpen, Pin, LogIn } from 'lucide-react';
+import { Button, Card, ErrorState, SkeletonCard } from '../../components/ui';
+
+const BarMetric = ({ label, count, max }) => {
+  const widthPct = max > 0 ? Math.max(4, Math.round((count / max) * 100)) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-zinc-600 dark:text-zinc-400">{label}</span>
+        <span className="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{count}</span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div
+          className="h-full bg-accent-600 dark:bg-accent-500 transition-all duration-300"
+          style={{ width: `${widthPct}%` }}
+        />
+      </div>
+    </div>
+  );
+};
 
 const Analytics = () => {
   const { api } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [stats, setStats] = useState({
     users: { total: 0, students: 0, alumni: 0, admins: 0 },
     jobs: { total: 0, active: 0, applications: 0 },
@@ -13,80 +41,77 @@ const Analytics = () => {
     events: { total: 0, upcoming: 0, past: 0 },
     notices: { total: 0, active: 0, pinned: 0 },
     messages: { total: 0, unread: 0 },
-    logins: { total: 0, students: 0, alumni: 0 }
+    logins: { total: 0, students: 0, alumni: 0 },
   });
-  const [loading, setLoading] = useState(true);
-  const [, setError] = useState(null);
 
   const fetchAnalytics = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      setError(null);
+      const [userRes, loginRes, jobRes, mouRes, eventRes, noticeRes, messageRes] =
+        await Promise.allSettled([
+          api.get('/users/stats'),
+          api.get('/users/activity/logins?limit=100&days=30'),
+          api.get('/jobs/stats'),
+          api.get('/mou/stats'),
+          api.get('/events/stats'),
+          api.get('/notices/stats'),
+          api.get('/messages/stats'),
+        ]);
 
-      const [userRes, loginRes, jobRes, mouRes, eventRes, noticeRes, messageRes] = await Promise.allSettled([
-        api.get('/users/stats'),
-        api.get('/users/activity/logins?limit=100&days=30'),
-        api.get('/jobs/stats'),
-        api.get('/mou/stats'),
-        api.get('/events/stats'),
-        api.get('/notices/stats'),
-        api.get('/messages/stats')
-      ]);
+      const roleStats =
+        userRes.status === 'fulfilled' ? userRes.value.data?.roleStats || [] : [];
+      const loginRows =
+        loginRes.status === 'fulfilled' ? loginRes.value.data?.logins || [] : [];
 
-
-      // Process user stats
-      const users = userRes.status === 'fulfilled' ? {
-        total: userRes.value.data.totalUsers || 0,
-        students: userRes.value.data.roleStats?.find(r => r._id === 'student')?.count || 0,
-        alumni: userRes.value.data.roleStats?.find(r => r._id === 'alumni')?.count || 0,
-        admins: userRes.value.data.roleStats?.find(r => r._id === 'admin')?.count || 0
-      } : { total: 0, students: 0, alumni: 0, admins: 0 };
-
-      // Login stats
-      const logins = loginRes.status === 'fulfilled' ? {
-        total: loginRes.value.data.pagination?.total || 0,
-        students: loginRes.value.data.logins?.filter(l => l.role === 'student').length || 0,
-        alumni: loginRes.value.data.logins?.filter(l => l.role === 'alumni').length || 0
-      } : { total: 0, students: 0, alumni: 0 };
-
-      // Job stats - use new /stats
-      const jobs = jobRes.status === 'fulfilled' ? {
-        total: jobRes.value.data.totalJobs || 0,
-        active: jobRes.value.data.activeJobs || 0,
-        applications: jobRes.value.data.totalApplications || 0
-      } : { total: 0, active: 0, applications: 0 };
-
-      // MOU stats
-      const mous = mouRes.status === 'fulfilled' ? {
-        total: mouRes.value.data.totalMOUs || 0,
-        active: mouRes.value.data.activeMOUs || 0,
-        expired: mouRes.value.data.expiredMOUs || 0
-      } : { total: 0, active: 0, expired: 0 };
-
-      // Event stats - use new /stats
-      const events = eventRes.status === 'fulfilled' ? {
-        total: eventRes.value.data.totalEvents || 0,
-        upcoming: eventRes.value.data.upcomingEvents || 0,
-        past: eventRes.value.data.pastEvents || 0
-      } : { total: 0, upcoming: 0, past: 0 };
-
-      // Notice stats
-      const notices = noticeRes.status === 'fulfilled' ? {
-        total: noticeRes.value.data.totalNotices || 0,
-        active: noticeRes.value.data.activeNotices || 0,
-        pinned: noticeRes.value.data.pinnedNotices || 0
-      } : { total: 0, active: 0, pinned: 0 };
-
-      // Messages - fallback
-      const messages = messageRes.status === 'fulfilled' ? {
-        total: messageRes.value.data.total || 0,
-        unread: messageRes.value.data.unread || 0
-      } : { total: 0, unread: 0 };
-
-      setStats({ users, jobs, mous, events, notices, messages, logins });
-    } catch (_error) {
-      console.error('Failed to fetch analytics:', _error);
-      setError('Failed to load analytics data. Some stats may be unavailable.');
+      setStats({
+        users: {
+          total: userRes.status === 'fulfilled' ? userRes.value.data?.totalUsers || 0 : 0,
+          students: roleStats.find((r) => r._id === 'student')?.count || 0,
+          alumni: roleStats.find((r) => r._id === 'alumni')?.count || 0,
+          admins: roleStats.find((r) => r._id === 'admin')?.count || 0,
+        },
+        logins: {
+          total:
+            loginRes.status === 'fulfilled'
+              ? loginRes.value.data?.pagination?.total || loginRows.length
+              : 0,
+          students: loginRows.filter((l) => l.role === 'student').length,
+          alumni: loginRows.filter((l) => l.role === 'alumni').length,
+        },
+        jobs: {
+          total: jobRes.status === 'fulfilled' ? jobRes.value.data?.totalJobs || 0 : 0,
+          active: jobRes.status === 'fulfilled' ? jobRes.value.data?.activeJobs || 0 : 0,
+          applications:
+            jobRes.status === 'fulfilled' ? jobRes.value.data?.totalApplications || 0 : 0,
+        },
+        mous: {
+          total: mouRes.status === 'fulfilled' ? mouRes.value.data?.totalMOUs || 0 : 0,
+          active: mouRes.status === 'fulfilled' ? mouRes.value.data?.activeMOUs || 0 : 0,
+          expired: mouRes.status === 'fulfilled' ? mouRes.value.data?.expiredMOUs || 0 : 0,
+        },
+        events: {
+          total: eventRes.status === 'fulfilled' ? eventRes.value.data?.totalEvents || 0 : 0,
+          upcoming:
+            eventRes.status === 'fulfilled' ? eventRes.value.data?.upcomingEvents || 0 : 0,
+          past: eventRes.status === 'fulfilled' ? eventRes.value.data?.pastEvents || 0 : 0,
+        },
+        notices: {
+          total:
+            noticeRes.status === 'fulfilled' ? noticeRes.value.data?.totalNotices || 0 : 0,
+          active:
+            noticeRes.status === 'fulfilled' ? noticeRes.value.data?.activeNotices || 0 : 0,
+          pinned:
+            noticeRes.status === 'fulfilled' ? noticeRes.value.data?.pinnedNotices || 0 : 0,
+        },
+        messages: {
+          total: messageRes.status === 'fulfilled' ? messageRes.value.data?.total || 0 : 0,
+          unread: messageRes.status === 'fulfilled' ? messageRes.value.data?.unread || 0 : 0,
+        },
+      });
+    } catch (err) {
+      console.error('Analytics fetch error:', err);
+      setError('Unable to load analytics metrics.');
     } finally {
       setLoading(false);
     }
@@ -98,278 +123,168 @@ const Analytics = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <SkeletonCard />
+        <SkeletonCard />
+        <SkeletonCard />
       </div>
     );
   }
 
+  if (error) {
+    return <ErrorState message={error} onRetry={fetchAnalytics} />;
+  }
+
+  const maxEngagement = Math.max(
+    1,
+    stats.users.total,
+    stats.jobs.applications,
+    stats.messages.total,
+    stats.logins.total
+  );
+
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Analytics Dashboard</h1>
-        <p className="page-description">System overview and usage statistics</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Reporting
+          </p>
+          <h1 className="mt-1 page-title">Portal Analytics</h1>
+          <p className="page-description">
+            30-day activity, role distribution, job applications, MOUs, and messaging health.
+          </p>
+        </div>
+        <Link to="/admin/login-activity">
+          <Button variant="secondary" size="sm" leftIcon={<Activity className="h-3.5 w-3.5" />}>
+            Login Audit Log
+          </Button>
+        </Link>
       </div>
 
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="card">
-          <div className="flex items-center">
-            <div className="p-3 bg-blue-100 rounded-lg">
-              <Users className="w-6 h-6 text-blue-600" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm text-gray-600">Total Users</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.users.total}</p>
-            </div>
+      {/* Primary KPI Grid */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Users</span>
+            <Users className="h-4 w-4" strokeWidth={1.75} />
           </div>
-        </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.users.total}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.users.students} students · {stats.users.alumni} alumni
+          </p>
+        </Card>
 
-        <div className="card">
-          <div className="flex items-center">
-            <div className="p-3 bg-green-100 rounded-lg">
-              <Briefcase className="w-6 h-6 text-green-600" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm text-gray-600">Total Jobs</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.jobs.total}</p>
-            </div>
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Jobs & Applications</span>
+            <Briefcase className="h-4 w-4" strokeWidth={1.75} />
           </div>
-        </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.jobs.total}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.jobs.active} active · {stats.jobs.applications} applications
+          </p>
+        </Card>
 
-        <div className="card">
-          <div className="flex items-center">
-            <div className="p-3 bg-purple-100 rounded-lg">
-              <FileText className="w-6 h-6 text-purple-600" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm text-gray-600">Total MOUs</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.mous.total}</p>
-            </div>
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>MOUs & Events</span>
+            <FileText className="h-4 w-4" strokeWidth={1.75} />
           </div>
-        </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.mous.active + stats.events.upcoming}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.mous.active} MOUs · {stats.events.upcoming} upcoming events
+          </p>
+        </Card>
 
-        <div className="card">
-          <div className="flex items-center">
-            <div className="p-3 bg-orange-100 rounded-lg">
-              <Calendar className="w-6 h-6 text-orange-600" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm text-gray-600">Total Events</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.events.total}</p>
-            </div>
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>30-Day Logins</span>
+            <Activity className="h-4 w-4" strokeWidth={1.75} />
           </div>
-        </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.logins.total}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.logins.students} student · {stats.logins.alumni} alumni
+          </p>
+        </Card>
       </div>
 
-      {/* Detailed Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* User Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">User Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center">
-                <Users className="w-5 h-5 text-blue-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Students</span>
-              </div>
-              <span className="text-lg font-bold text-blue-600">{stats.users.students}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <UserCheck className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Alumni</span>
-              </div>
-              <span className="text-lg font-bold text-green-600">{stats.users.alumni}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-              <div className="flex items-center">
-                <BarChart3 className="w-5 h-5 text-purple-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Admins</span>
-              </div>
-              <span className="text-lg font-bold text-purple-600">{stats.users.admins}</span>
-            </div>
+      {/* Comparative Bar Charts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Platform Engagement Volume
+          </h2>
+          <div className="mt-5 space-y-4">
+            <BarMetric label="Registered Members" count={stats.users.total} max={maxEngagement} />
+            <BarMetric label="30-Day Login Events" count={stats.logins.total} max={maxEngagement} />
+            <BarMetric label="Job Applications" count={stats.jobs.applications} max={maxEngagement} />
+            <BarMetric label="Direct Messages" count={stats.messages.total} max={maxEngagement} />
           </div>
-        </div>
+        </Card>
 
-        {/* Login Activity Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Login Activity (Last 30 Days)</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <LogIn className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total Logins</span>
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Content Health Breakdown
+          </h2>
+          <div className="mt-5 grid grid-cols-2 gap-4">
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3.5">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <Calendar className="h-3.5 w-3.5" /> Events
               </div>
-              <span className="text-lg font-bold text-green-600">{stats.logins.total}</span>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {stats.events.total}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                {stats.events.upcoming} upcoming · {stats.events.past} past
+              </p>
             </div>
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center">
-                <Users className="w-5 h-5 text-blue-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Student Logins</span>
-              </div>
-              <span className="text-lg font-bold text-blue-600">{stats.logins.students}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-              <div className="flex items-center">
-                <UserCheck className="w-5 h-5 text-purple-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Alumni Logins</span>
-              </div>
-              <span className="text-lg font-bold text-purple-600">{stats.logins.alumni}</span>
-            </div>
-            <div className="mt-4">
-              <Link
-                to="/admin/logins"
-                className="text-sm text-blue-600 hover:text-blue-800 font-medium"
-              >
-                View detailed login activity →
-              </Link>
-            </div>
-          </div>
-        </div>
 
-        {/* Job Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Job Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <Briefcase className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Active Jobs</span>
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3.5">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <BookOpen className="h-3.5 w-3.5" /> Notices
               </div>
-              <span className="text-lg font-bold text-green-600">{stats.jobs.active}</span>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {stats.notices.total}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                {stats.notices.active} active · {stats.notices.pinned} pinned
+              </p>
             </div>
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center">
-                <TrendingUp className="w-5 h-5 text-blue-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total Applications</span>
-              </div>
-              <span className="text-lg font-bold text-blue-600">{stats.jobs.applications}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div className="flex items-center">
-                <Activity className="w-5 h-5 text-gray-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Inactive Jobs</span>
-              </div>
-              <span className="text-lg font-bold text-gray-600">{stats.jobs.total - stats.jobs.active}</span>
-            </div>
-          </div>
-        </div>
 
-        {/* MOU Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">MOU Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <FileText className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Active MOUs</span>
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3.5">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <FileText className="h-3.5 w-3.5" /> MOUs
               </div>
-              <span className="text-lg font-bold text-green-600">{stats.mous.active}</span>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {stats.mous.total}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                {stats.mous.active} active · {stats.mous.expired} expired
+              </p>
             </div>
-            <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-              <div className="flex items-center">
-                <Eye className="w-5 h-5 text-red-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Expired MOUs</span>
-              </div>
-              <span className="text-lg font-bold text-red-600">{stats.mous.expired}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div className="flex items-center">
-                <Calendar className="w-5 h-5 text-gray-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total MOUs</span>
-              </div>
-              <span className="text-lg font-bold text-gray-600">{stats.mous.total}</span>
-            </div>
-          </div>
-        </div>
 
-        {/* Event Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Event Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <Calendar className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Upcoming Events</span>
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3.5">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <MessageSquare className="h-3.5 w-3.5" /> Messages
               </div>
-              <span className="text-lg font-bold text-green-600">{stats.events.upcoming}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div className="flex items-center">
-                <Eye className="w-5 h-5 text-gray-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Past Events</span>
-              </div>
-              <span className="text-lg font-bold text-gray-600">{stats.events.past}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center">
-                <Activity className="w-5 h-5 text-blue-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total Events</span>
-              </div>
-              <span className="text-lg font-bold text-blue-600">{stats.events.total}</span>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {stats.messages.total}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                {stats.messages.unread} unread
+              </p>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Additional Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Notice Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Notice Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <BookOpen className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Active Notices</span>
-              </div>
-              <span className="text-lg font-bold text-green-600">{stats.notices.active}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-              <div className="flex items-center">
-                <Pin className="w-5 h-5 text-red-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Pinned Notices</span>
-              </div>
-              <span className="text-lg font-bold text-red-600">{stats.notices.pinned}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div className="flex items-center">
-                <FileText className="w-5 h-5 text-gray-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total Notices</span>
-              </div>
-              <span className="text-lg font-bold text-gray-600">{stats.notices.total}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Message Statistics */}
-        <div className="card">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Message Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-              <div className="flex items-center">
-                <Activity className="w-5 h-5 text-blue-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Total Messages</span>
-              </div>
-              <span className="text-lg font-bold text-blue-600">{stats.messages.total}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-              <div className="flex items-center">
-                <Eye className="w-5 h-5 text-red-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Unread Messages</span>
-              </div>
-              <span className="text-lg font-bold text-red-600">{stats.messages.unread}</span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-              <div className="flex items-center">
-                <UserCheck className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-sm font-medium text-gray-900">Read Messages</span>
-              </div>
-              <span className="text-lg font-bold text-green-600">{stats.messages.total - stats.messages.unread}</span>
-            </div>
-          </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

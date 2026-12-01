@@ -1,21 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft, Building2, Calendar, ExternalLink, Eye } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { Building, Calendar, ArrowLeft, ExternalLink, Eye } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, ErrorState, SkeletonCard } from '../../components/ui';
 
 const MOUDetails = () => {
   const { id } = useParams();
   const { api } = useAuth();
   const [mou, setMou] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const fetchMOU = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const response = await api.get(`/mou/${id}`);
       setMou(response.data);
-    } catch (error) {
-      console.error('Failed to fetch MOU:', error);
+    } catch (err) {
+      console.error('Failed to fetch MOU:', err);
+      setError('Unable to load this MOU document.');
     } finally {
       setLoading(false);
     }
@@ -25,225 +29,123 @@ const MOUDetails = () => {
     fetchMOU();
   }, [fetchMOU]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
-
+  if (loading) return <SkeletonCard />;
+  if (error) return <ErrorState message={error} onRetry={fetchMOU} />;
   if (!mou) {
     return (
-      <div className="text-center py-12">
-        <h3 className="text-lg font-medium text-gray-900 mb-2">MOU not found</h3>
-        <Link to="/mou" className="btn btn-primary">
-          Back to MOUs
-        </Link>
-      </div>
+      <EmptyState
+        title="MOU not found"
+        description="This agreement record may have been archived."
+        action={
+          <Link to="/mou">
+            <Button variant="primary" size="sm">
+              Back to MOUs
+            </Button>
+          </Link>
+        }
+      />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Back Button */}
-      <Link to="/mou" className="inline-flex items-center text-gray-600 hover:text-gray-900">
-        <ArrowLeft className="w-4 h-4 mr-1" />
+      <Link
+        to="/mou"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
         Back to MOUs
       </Link>
 
-      {/* MOU Header */}
-      <div className="card">
-        <div className="border-b border-gray-200 pb-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 mb-2">{mou.title}</h1>
-              <p className="text-lg text-gray-600 mb-4">{mou.partnerOrganization}</p>
-              
-              <div className="flex flex-wrap gap-4 mb-4">
-                <span className="flex items-center text-sm text-gray-500">
-                  <Building className="w-4 h-4 mr-1" />
-                  Partner Organization
-                </span>
-                <span className="flex items-center text-sm text-gray-500">
-                  <Calendar className="w-4 h-4 mr-1" />
-                  {new Date(mou.startDate).toLocaleDateString()} - {new Date(mou.endDate).toLocaleDateString()}
-                </span>
-                <span className="flex items-center text-sm text-gray-500">
-                  <Eye className="w-4 h-4 mr-1" />
-                  {mou.views} views
-                </span>
-              </div>
+      <Card padding="p-6 sm:p-8">
+        <div className="border-b border-zinc-200 dark:border-zinc-800 pb-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {mou.category && <Badge variant="neutral">{mou.category}</Badge>}
+            {mou.status && (
+              <Badge variant={mou.status === 'active' ? 'success' : 'neutral'}>
+                {mou.status}
+              </Badge>
+            )}
+          </div>
+          <h1 className="mt-3 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+            {mou.title}
+          </h1>
+          <p className="mt-1 text-base text-zinc-600 dark:text-zinc-400">
+            {mou.partnerOrganization}
+          </p>
 
-              <div className="flex items-center space-x-4">
-                <span className={`badge ${
-                  mou.category === 'academic' ? 'badge-primary' :
-                  mou.category === 'research' ? 'badge-success' :
-                  mou.category === 'industry' ? 'badge-warning' :
-                  mou.category === 'international' ? 'badge-secondary' :
-                  'badge-secondary'
-                }`}>
-                  {mou.category}
-                </span>
-                <span className={`badge ${
-                  mou.status === 'active' ? 'badge-success' :
-                  mou.status === 'expired' ? 'badge-error' :
-                  mou.status === 'pending' ? 'badge-warning' :
-                  'badge-secondary'
-                }`}>
-                  {mou.status}
-                </span>
-              </div>
-            </div>
-            
-            <div className="text-right">
-              <p className="text-sm text-gray-500 mb-2">Added by</p>
-              <p className="font-medium text-gray-900">{mou.addedBy.name}</p>
-              <p className="text-sm text-gray-600">{new Date(mou.createdAt).toLocaleDateString()}</p>
-            </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
+            {mou.partnerOrganization && (
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {mou.partnerOrganization}
+              </span>
+            )}
+            {mou.startDate && mou.endDate && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {new Date(mou.startDate).toLocaleDateString()} –{' '}
+                {new Date(mou.endDate).toLocaleDateString()}
+              </span>
+            )}
+            {typeof mou.views === 'number' && (
+              <span className="inline-flex items-center gap-1.5">
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {mou.views} views
+              </span>
+            )}
           </div>
         </div>
 
-        {/* MOU Details */}
-        <div className="py-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Description</h2>
-          <p className="text-gray-700 mb-6">{mou.description}</p>
-
-          {mou.objectives && mou.objectives.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Objectives</h3>
-              <ul className="list-disc list-inside space-y-2 text-gray-700">
-                {mou.objectives.map((objective, index) => (
-                  <li key={index}>{objective}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {mou.benefits && mou.benefits.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Benefits</h3>
-              <ul className="list-disc list-inside space-y-2 text-gray-700">
-                {mou.benefits.map((benefit, index) => (
-                  <li key={index}>{benefit}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="mb-6">
-            <h3 className="text-md font-semibold text-gray-900 mb-3">Partnership Period</h3>
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-500">Start Date</p>
-                  <p className="font-medium text-gray-900">
-                    {new Date(mou.startDate).toLocaleDateString()}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">End Date</p>
-                  <p className="font-medium text-gray-900">
-                    {new Date(mou.endDate).toLocaleDateString()}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4">
-                <p className="text-sm text-gray-500">Duration</p>
-                <p className="font-medium text-gray-900">
-                  {Math.ceil((new Date(mou.endDate) - new Date(mou.startDate)) / (1000 * 60 * 60 * 24))} days
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-6">
-            <h3 className="text-md font-semibold text-gray-900 mb-3">Contact Person</h3>
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-500">Name</p>
-                  <p className="font-medium text-gray-900">{mou.contactPerson.name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Email</p>
-                  <p className="font-medium text-gray-900">{mou.contactPerson.email}</p>
-                </div>
-                {mou.contactPerson.phone && (
-                  <div>
-                    <p className="text-sm text-gray-500">Phone</p>
-                    <p className="font-medium text-gray-900">{mou.contactPerson.phone}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Document Link */}
-        <div className="border-t border-gray-200 pt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">
-                Official MOU Document
-              </p>
-              <p className="text-sm text-gray-600">
-                View the complete memorandum of understanding document
-              </p>
-            </div>
-            
-            <a
-              href={mou.documentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-            >
-              <ExternalLink className="w-4 h-4 mr-2" />
-              View Document
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Status Information */}
-      <div className="card">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Status Information</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="mt-6 space-y-6">
           <div>
-            <p className="text-sm text-gray-500 mb-1">Current Status</p>
-            <span className={`badge ${
-              mou.status === 'active' ? 'badge-success' :
-              mou.status === 'expired' ? 'badge-error' :
-              mou.status === 'pending' ? 'badge-warning' :
-              'badge-secondary'
-            }`}>
-              {mou.status}
-            </span>
-          </div>
-          <div>
-            <p className="text-sm text-gray-500 mb-1">Category</p>
-            <span className={`badge ${
-              mou.category === 'academic' ? 'badge-primary' :
-              mou.category === 'research' ? 'badge-success' :
-              mou.category === 'industry' ? 'badge-warning' :
-              mou.category === 'international' ? 'badge-secondary' :
-              'badge-secondary'
-            }`}>
-              {mou.category}
-            </span>
-          </div>
-          <div>
-            <p className="text-sm text-gray-500 mb-1">Total Views</p>
-            <p className="font-medium text-gray-900">{mou.views}</p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-500 mb-1">Created</p>
-            <p className="font-medium text-gray-900">
-              {new Date(mou.createdAt).toLocaleDateString()}
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Scope & Summary
+            </h2>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {mou.description}
             </p>
           </div>
+
+          {mou.objectives?.length > 0 && (
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Key Objectives
+              </h2>
+              <ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-zinc-600 dark:text-zinc-300">
+                {mou.objectives.map((obj, idx) => (
+                  <li key={idx}>{obj}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {mou.benefits?.length > 0 && (
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Student & Alumni Benefits
+              </h2>
+              <ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-zinc-600 dark:text-zinc-300">
+                {mou.benefits.map((b, idx) => (
+                  <li key={idx}>{b}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {mou.documentUrl && (
+            <a href={mou.documentUrl} target="_blank" rel="noreferrer">
+              <Button
+                variant="secondary"
+                size="sm"
+                rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+              >
+                Open Reference Document
+              </Button>
+            </a>
+          )}
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

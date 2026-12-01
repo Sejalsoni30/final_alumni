@@ -1,47 +1,42 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import AuthShell from '../../components/AuthShell';
+import { Button, Card } from '../../components/ui';
 
 const ServerError = () => {
-  const handleRefresh = () => {
-    window.location.reload();
-  };
-
   return (
     <AuthShell backTo={null} maxWidthClass="max-w-md">
-      <div className="rounded-[28px] border border-white/75 bg-white/95 p-8 text-center text-slate-900 shadow-2xl backdrop-blur-2xl">
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-red-50 text-red-600 ring-1 ring-red-200">
-          <AlertTriangle className="h-10 w-10" />
+      <Card padding="p-8" className="text-center">
+        <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400">
+          <AlertTriangle className="h-6 w-6" strokeWidth={1.75} />
         </div>
-        <p className="mt-5 text-xs font-bold uppercase tracking-[0.25em] text-red-600">
-          Error 500
+        <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-red-600 dark:text-red-400">
+          500
         </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
-          Server Error
+        <h1 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+          Something went wrong
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Something went wrong on our end. Please try again in a moment.
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+          We hit an unexpected server error. Try refreshing the page or return to your workspace.
         </p>
 
-        <div className="mt-7 space-y-3">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:-translate-y-0.5"
+        <div className="mt-6 flex flex-col gap-2.5">
+          <Button
+            variant="primary"
+            fullWidth
+            leftIcon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
+            onClick={() => window.location.reload()}
           >
-            <RefreshCw className="h-4 w-4" />
-            Refresh Page
-          </button>
-          <Link
-            to="/dashboard"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            <Home className="h-4 w-4" />
-            Go to Dashboard
+            Refresh page
+          </Button>
+          <Link to="/dashboard">
+            <Button variant="secondary" fullWidth>
+              Go to Workspace
+            </Button>
           </Link>
         </div>
-      </div>
+      </Card>
     </AuthShell>
   );
 };

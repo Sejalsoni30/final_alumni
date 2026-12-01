@@ -1,920 +1,756 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import {
-  Award,
-  Users,
-  Briefcase,
-  Shield,
   ArrowRight,
-  Info,
-  HelpCircle,
-  CheckCircle2,
-  Globe,
-  X,
-  Sparkles,
-  Mail,
-  UserPlus,
-  ChevronDown,
-  ArrowUp,
-  Compass,
-  Layers,
+  Check,
+  Eye,
+  EyeOff,
+  Search,
   Copy,
-  FileCheck,
+  Mail,
+  Briefcase,
+  Calendar,
+  MessageSquare,
+  FileText,
+  Users,
+  Shield,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import AuthShell from '../../components/AuthShell';
+import { publicPreviewService } from '../../services/publicPreviewService';
+import {
+  Accordion,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  Tabs,
+} from '../../components/ui';
 
-const ROLE_CARDS = [
-  {
-    id: 'student',
-    to: '/login/student',
-    title: 'Student Login',
-    badge: 'Current Students',
-    description: 'Access alumni directory, job opportunities, MOUs, and notifications.',
-    highlights: [
-      'Browse Alumni Directory',
-      'View Job Opportunities',
-      'Access MOUs & Resources',
-    ],
-    cta: 'Login as Student',
-    icon: Users,
-    delayMs: 140,
-    theme: {
-      topBar: 'from-blue-500 via-indigo-500 to-cyan-400',
-      iconWrap:
-        'bg-blue-50 text-blue-700 ring-blue-200/80 group-hover:bg-blue-600 group-hover:text-white group-hover:ring-blue-500',
-      badge: 'bg-blue-50 text-blue-700 border-blue-200/80',
-      check: 'text-blue-600',
-      button:
-        'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/25 group-hover:from-blue-700 group-hover:to-indigo-700 group-hover:shadow-blue-600/35',
-      spotlight: 'rgba(59, 130, 246, 0.14)',
-      borderHover: 'hover:border-blue-300/80',
-    },
-  },
-  {
-    id: 'alumni',
-    to: '/login/alumni',
-    title: 'Alumni Login',
-    badge: 'Graduates & Mentors',
-    description: 'Connect with students, post jobs, view MOUs, and manage messages.',
-    highlights: [
-      'Network with Students',
-      'Post & Manage Jobs',
-      'Stay Updated',
-    ],
-    cta: 'Login as Alumni',
-    icon: Briefcase,
-    delayMs: 240,
-    theme: {
-      topBar: 'from-emerald-500 via-teal-500 to-green-400',
-      iconWrap:
-        'bg-emerald-50 text-emerald-700 ring-emerald-200/80 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-500',
-      badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-      check: 'text-emerald-600',
-      button:
-        'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-600/25 group-hover:from-emerald-700 group-hover:to-teal-700 group-hover:shadow-emerald-600/35',
-      spotlight: 'rgba(16, 185, 129, 0.14)',
-      borderHover: 'hover:border-emerald-300/80',
-    },
-  },
-  {
-    id: 'admin',
-    to: '/login/admin',
-    title: 'Admin Login',
-    badge: 'University Staff',
-    description: 'Manage users, content, analytics, and system administration.',
-    highlights: [
-      'User Management',
-      'Content & Analytics',
-      'Security & Settings',
-    ],
-    cta: 'Login as Admin',
-    icon: Shield,
-    delayMs: 340,
-    theme: {
-      topBar: 'from-violet-500 via-purple-500 to-fuchsia-400',
-      iconWrap:
-        'bg-violet-50 text-violet-700 ring-violet-200/80 group-hover:bg-violet-600 group-hover:text-white group-hover:ring-violet-500',
-      badge: 'bg-violet-50 text-violet-700 border-violet-200/80',
-      check: 'text-violet-600',
-      button:
-        'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25 group-hover:from-violet-700 group-hover:to-purple-700 group-hover:shadow-violet-600/35',
-      spotlight: 'rgba(139, 92, 246, 0.14)',
-      borderHover: 'hover:border-violet-300/80',
-    },
-  },
+const ROLE_TAB_ITEMS = [
+  { value: 'student', label: 'Student' },
+  { value: 'alumni', label: 'Alumni' },
+  { value: 'admin', label: 'Admin' },
 ];
 
-const FEATURE_HIGHLIGHTS = [
-  {
-    title: 'Network Building',
-    description: 'Connect with alumni and students worldwide.',
-    icon: Users,
-    accent: 'text-sky-300 bg-sky-400/15 ring-sky-300/20',
-    delayMs: 420,
-  },
-  {
-    title: 'Career Opportunities',
-    description: 'Find and post job opportunities easily.',
-    icon: Briefcase,
-    accent: 'text-emerald-300 bg-emerald-400/15 ring-emerald-300/20',
-    delayMs: 500,
-  },
-  {
-    title: 'Knowledge Sharing',
-    description: 'Share knowledge and stay updated.',
-    icon: Award,
-    accent: 'text-amber-300 bg-amber-400/15 ring-amber-300/20',
-    delayMs: 580,
-  },
-  {
-    title: 'University Partnerships',
-    description: 'Access MOUs and collaborations.',
-    icon: Globe,
-    accent: 'text-violet-300 bg-violet-400/15 ring-violet-300/20',
-    delayMs: 660,
-  },
-];
-
-const PORTAL_PILLARS = [
-  { label: 'Dedicated Portals', value: '3 Roles', detail: 'Student, Alumni & Admin workspaces' },
-  { label: 'Campus Resources', value: 'Jobs & MOUs', detail: 'Curated internships, openings & partnerships' },
-  { label: 'Real-Time Alerts', value: 'Events & Notices', detail: 'Instant updates from university coordinators' },
-  { label: 'Direct Guidance', value: '1-on-1 Chat', detail: 'Verified student-alumni mentorship messaging' },
-];
-
-const HOW_IT_WORKS_STEPS = [
-  {
-    step: '01',
-    title: 'Create & Complete Profile',
-    description:
-      'Register as a Student or Alumni, then add your batch year, school, branch, skills, and LinkedIn to stand out.',
-    icon: UserPlus,
-    accent: 'text-sky-300 bg-sky-400/15 ring-sky-300/25',
-  },
-  {
-    step: '02',
-    title: 'Discover Mentors & MOUs',
-    description:
-      'Search the directory by graduation year or department, bookmark mentors, and explore active university MOUs.',
-    icon: Compass,
-    accent: 'text-emerald-300 bg-emerald-400/15 ring-emerald-300/25',
-  },
-  {
-    step: '03',
-    title: 'Connect & Launch Careers',
-    description:
-      'Apply to alumni-posted jobs, RSVP to campus seminars and reunions, and message connections directly.',
-    icon: Layers,
-    accent: 'text-amber-300 bg-amber-400/15 ring-amber-300/25',
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    question: 'Who can register on the Sardar Patel University Alumni Portal?',
-    answer:
-      'Current students and graduated alumni of Sardar Patel University can create an account from the registration page. Admin accounts are provisioned directly by authorized university staff.',
-  },
-  {
-    question: 'How do students message alumni mentors?',
-    answer:
-      'Browse the Alumni Directory inside your Student Dashboard, send a connection request to an alumnus, and start messaging directly once they accept your request.',
-  },
-  {
-    question: 'How can alumni post jobs or internship opportunities?',
-    answer:
-      'Sign in via Alumni Login, open Post Job from the sidebar or dashboard, and publish role details, eligibility, and application deadlines for students and peers.',
-  },
-  {
-    question: 'Where can I view university MOUs, events, and official notices?',
-    answer:
-      'All authenticated users have access to the MOUs, Events, and Notices sections from the left navigation sidebar or quick search (Ctrl+K).',
-  },
-];
-
-/** Check once whether the user prefers reduced motion. */
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const scrollToSection = (sectionId) => {
-  const el = document.getElementById(sectionId);
-  if (!el) return;
-  el.scrollIntoView({
-    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    block: 'start',
-  });
+const PILLAR_ICONS = {
+  roles: Users,
+  'jobs-mous': FileText,
+  'events-notices': Calendar,
+  chat: MessageSquare,
 };
 
-const RoleCard = ({ card }) => {
-  const Icon = card.icon;
-  const [pointer, setPointer] = useState({ x: 50, y: 50, active: false });
-  const [btnOffset, setBtnOffset] = useState({ x: 0, y: 0 });
+const SUPPORT_EMAIL = 'alumni@spuvvn.edu';
 
-  const handleMouseMove = (e) => {
-    if (prefersReducedMotion()) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-    const normX = (xPct - 50) / 50;
-    const normY = (yPct - 50) / 50;
-
-    setPointer({ x: xPct, y: yPct, active: true });
-    setBtnOffset({ x: normX * 4, y: normY * 2.5 });
-  };
-
-  const handleMouseLeave = () => {
-    setPointer((prev) => ({ ...prev, active: false }));
-    setBtnOffset({ x: 0, y: 0 });
-  };
-
-  return (
-    <Link
-      to={card.to}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      style={{ animationDelay: `${card.delayMs}ms` }}
-      className={`animate-portal-reveal group relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/75 bg-white/95 p-7 sm:p-8 shadow-[0_22px_50px_-14px_rgba(2,6,23,0.5)] backdrop-blur-2xl transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_28px_65px_-12px_rgba(2,6,23,0.65)] active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${card.theme.borderHover}`}
-    >
-      <div
-        aria-hidden="true"
-        className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${card.theme.topBar} opacity-90 transition-opacity duration-300 group-hover:opacity-100`}
-      />
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-        style={{
-          opacity: pointer.active ? 1 : 0,
-          background: `radial-gradient(360px circle at ${pointer.x}% ${pointer.y}%, ${card.theme.spotlight}, transparent 65%)`,
-        }}
-      />
-
-      <div className="relative z-10">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <div
-            className={`inline-flex h-16 w-16 items-center justify-center rounded-2xl ring-1 transition-all duration-300 group-hover:scale-105 group-hover:-rotate-2 ${card.theme.iconWrap}`}
-          >
-            <Icon className="h-8 w-8" />
-          </div>
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold tracking-wide ${card.theme.badge}`}
-          >
-            {card.badge}
-          </span>
-        </div>
-
-        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {card.title}
-        </h2>
-        <p className="mt-2.5 text-sm leading-6 text-slate-600">
-          {card.description}
-        </p>
-
-        <ul className="mt-6 space-y-2.5 border-t border-slate-200/80 pt-5 text-sm text-slate-700">
-          {card.highlights.map((item) => (
-            <li key={item} className="flex items-center gap-2.5">
-              <CheckCircle2 className={`h-4 w-4 shrink-0 ${card.theme.check}`} />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="relative z-10 mt-8">
-        <span
-          style={{
-            transform: `translate3d(${btnOffset.x}px, ${btnOffset.y}px, 0)`,
-          }}
-          className={`flex w-full items-center justify-between rounded-2xl px-5 py-3.5 text-sm font-semibold transition-all duration-200 group-hover:scale-[1.015] group-active:scale-[0.98] ${card.theme.button}`}
-        >
-          <span>{card.cta}</span>
-          <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1" />
-        </span>
-      </div>
-    </Link>
-  );
-};
-
-const PortalModal = ({ modalType, onClose }) => {
-  useEffect(() => {
-    if (!modalType) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalType, onClose]);
-
-  if (!modalType) return null;
-
-  const modalConfig = {
-    about: {
-      title: 'About Alumni Portal',
-      icon: Info,
-    },
-    help: {
-      title: 'Help Center',
-      icon: HelpCircle,
-    },
-    privacy: {
-      title: 'Terms & Privacy Policy',
-      icon: FileCheck,
-    },
-  }[modalType] || { title: 'Portal Info', icon: Info };
-
-  const ModalIcon = modalConfig.icon;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="portal-modal-title"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 bg-slate-900/95 p-6 sm:p-8 text-slate-100 shadow-2xl shadow-black/60 backdrop-blur-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300 ring-1 ring-amber-300/30">
-              <ModalIcon className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-                Sardar Patel University
-              </p>
-              <h3 id="portal-modal-title" className="text-lg font-bold text-white">
-                {modalConfig.title}
-              </h3>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {modalType === 'about' && (
-          <div className="mt-5 space-y-4 text-sm leading-6 text-slate-300">
-            <p>
-              <strong className="text-white">Alumni Connect</strong> is the official digital bridge
-              for Sardar Patel University students, graduates, and administrators.
-            </p>
-            <ul className="space-y-2.5 rounded-2xl border border-white/10 bg-white/5 p-4">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                <span>Discover verified alumni across industries and connect for mentorship.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                <span>Explore exclusive internships, job openings, events, and university notices.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                <span>Review active institutional MOUs and industry partnerships.</span>
-              </li>
-            </ul>
-          </div>
-        )}
-
-        {modalType === 'help' && (
-          <div className="mt-5 space-y-4 text-sm leading-6 text-slate-300">
-            <p>
-              Select your role card on the portal page to sign in with your registered email and
-              password.
-            </p>
-            <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
-              <div className="flex items-start gap-3">
-                <UserPlus className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
-                <div>
-                  <p className="font-semibold text-white">New Student or Alumni?</p>
-                  <p className="text-slate-300">
-                    Create a student or alumni account before signing in.
-                  </p>
-                  <Link
-                    to="/register"
-                    onClick={onClose}
-                    className="mt-1.5 inline-flex items-center gap-1.5 font-medium text-amber-300 hover:text-amber-200 focus-visible:outline-none focus-visible:underline"
-                  >
-                    Go to Registration <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 border-t border-white/10 pt-3">
-                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                <div>
-                  <p className="font-semibold text-white">Need Account Verification?</p>
-                  <p className="text-slate-300">
-                    Contact your university alumni coordinator or sign in through Admin Login if you
-                    manage portal accounts.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {modalType === 'privacy' && (
-          <div className="mt-5 space-y-3 text-sm leading-6 text-slate-300">
-            <p>
-              Your profile details, academic records, and direct messages are accessible only to
-              authenticated members of the Sardar Patel University Alumni Portal.
-            </p>
-            <p>
-              Members agree to uphold respectful academic and professional conduct when posting job
-              openings, responding to mentorship requests, or collaborating on MOUs.
-            </p>
-          </div>
-        )}
-
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
+/**
+ * Pre-login portal home and direct role-based sign-in experience.
+ */
 const LoginPage = () => {
-  const [activeModal, setActiveModal] = useState(null);
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
-  const closeModal = useCallback(() => setActiveModal(null), []);
+  const { login, resetPassword } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const from = location.state?.from?.pathname || '/dashboard';
 
-  const handleCopySupportEmail = async () => {
-    const email = 'alumni@spu.edu.in';
+  const landing = useMemo(() => publicPreviewService.getLandingData(), []);
+
+  const [previewRole, setPreviewRole] = useState('student');
+  const [loginRole, setLoginRole] = useState('student');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [faqQuery, setFaqQuery] = useState('');
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSending, setResetSending] = useState(false);
+  const [showContactModal, setShowContactModal] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({ mode: 'onBlur' });
+
+  // Scroll cleanly to hash targets when coming from /register or role pages
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.replace('#', '');
+    const target = document.getElementById(id);
+    if (target) {
+      setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
+  }, [location.hash]);
+
+  const activePreview = landing.roles[previewRole] || landing.roles.student;
+
+  const filteredFaqs = useMemo(() => {
+    const q = faqQuery.trim().toLowerCase();
+    if (!q) return landing.faqs;
+    return landing.faqs.filter(
+      (item) =>
+        item.question.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q)
+    );
+  }, [faqQuery, landing.faqs]);
+
+  const handleSignIn = async (data) => {
+    setAuthError('');
+    setIsSubmitting(true);
+    const ok = await login(data.email.trim(), data.password, loginRole);
+    setIsSubmitting(false);
+    if (ok) {
+      navigate(from, { replace: true });
+    } else {
+      setAuthError('Invalid credentials or role mismatch. Please verify your email and role.');
+    }
+  };
+
+  const handlePasswordReset = async (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) return;
+    setResetSending(true);
+    const ok = await resetPassword(resetEmail.trim());
+    setResetSending(false);
+    if (ok) {
+      setShowForgotModal(false);
+      setResetEmail('');
+    }
+  };
+
+  const scrollToPortals = () => {
+    const el = document.getElementById('portals');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const copySupportEmail = async () => {
     try {
-      await navigator.clipboard.writeText(email);
-      toast.success(`Copied ${email} to clipboard`);
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      toast.success('Support email copied to clipboard');
     } catch {
-      toast.success(`Coordinator email: ${email}`);
+      toast.success(SUPPORT_EMAIL);
     }
   };
 
   return (
-    <div id="top" className="relative min-h-screen overflow-hidden bg-slate-950 text-white">
-      {/* GPU-friendly campus hero backdrop */}
-      <div
-        aria-hidden="true"
-        className="animate-campus-drift pointer-events-none fixed inset-0 bg-cover bg-center opacity-70"
-        style={{ backgroundImage: 'url(/login-bg.jpg)' }}
-      />
-
-      {/* Multi-stop atmospheric overlays */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/85 via-slate-950/65 to-slate-950/95"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(30,64,175,0.28),_transparent_65%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="animate-ambient-pulse pointer-events-none fixed -top-28 left-1/2 h-80 w-[42rem] -translate-x-1/2 rounded-full bg-amber-400/10 blur-3xl"
-      />
-
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {/* Top bar */}
-        <header
-          style={{ animationDelay: '0ms' }}
-          className="animate-portal-reveal flex flex-col gap-4 rounded-3xl border border-white/15 bg-slate-950/55 px-4 py-3.5 shadow-xl shadow-black/25 backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between sm:px-6"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-slate-100 shadow-lg shadow-slate-950/25 ring-1 ring-white/50">
-              <Award className="h-6 w-6 text-primary-600" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.28em] text-white sm:text-sm sm:tracking-[0.35em]">
-                SARDAR PATEL UNIVERSITY
-              </p>
-              <p className="mt-0.5 text-[11px] font-medium tracking-wider text-amber-200/85">
-                Alumni Connect
-              </p>
-            </div>
-          </div>
-
-          <nav aria-label="Primary landing navigation" className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <button
-              type="button"
-              onClick={() => scrollToSection('roles')}
-              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              Portals
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('how-it-works')}
-              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              How It Works
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('faq')}
-              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              FAQ
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal('about')}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg shadow-black/15 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              <Info className="h-4 w-4 text-amber-300" />
-              About Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal('help')}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg shadow-black/15 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              <HelpCircle className="h-4 w-4 text-sky-300" />
-              Help Center
-            </button>
-          </nav>
-        </header>
-
-        {/* Hero section */}
-        <main className="mt-10 sm:mt-14">
-          <div
-            style={{ animationDelay: '70ms' }}
-            className="animate-portal-reveal text-center"
-          >
-            <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-slate-950/50 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.35em] text-amber-200 shadow-md backdrop-blur-md">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              WELCOME TO
-            </span>
-            <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white drop-shadow-sm sm:text-6xl lg:text-7xl">
-              Alumni{' '}
-              <span className="bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-transparent">
-                Portal
-              </span>
-            </h1>
-            <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-200/90 sm:text-lg">
-              Connect with your alumni network and explore opportunities with a modern, interactive login experience.
+    <AuthShell fullContainer backTo={null}>
+      {/* Hero Section */}
+      <section className="border-b border-zinc-200 dark:border-zinc-800">
+        <div className="mx-auto max-w-container px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+              {landing.hero.eyebrow}
             </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => scrollToSection('roles')}
-                className="inline-flex items-center gap-2 rounded-full bg-amber-300 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-400/20 transition hover:-translate-y-0.5 hover:bg-amber-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+            <h1 className="mt-4 font-display text-4xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-5xl">
+              {landing.hero.headline}
+            </h1>
+            <p className="mt-5 max-w-2xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-lg">
+              {landing.hero.subtitle}
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={scrollToPortals}
+                rightIcon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}
               >
-                <span>Choose Your Portal</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <Link
-                to="/register"
-                className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/50 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/45 hover:bg-slate-900/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-              >
-                <UserPlus className="h-4 w-4 text-amber-300" />
-                <span>New Member Registration</span>
+                Login
+              </Button>
+              <Link to="/register">
+                <Button variant="secondary" size="lg">
+                  Register
+                </Button>
               </Link>
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* Three primary role cards */}
-          <section
-            id="roles"
-            aria-label="Role login options"
-            className="mt-10 scroll-mt-8 grid gap-6 sm:mt-12 md:grid-cols-2 lg:grid-cols-3"
-          >
-            {ROLE_CARDS.map((card) => (
-              <RoleCard key={card.id} card={card} />
-            ))}
-          </section>
+      {/* Portals: Interactive Role Preview + Direct Sign-In */}
+      <section id="portals" className="scroll-mt-20 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="mx-auto max-w-container px-4 py-16 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            {/* Interactive Role Preview */}
+            <div className="lg:col-span-7 space-y-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Portals
+                </p>
+                <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+                  Explore each workspace
+                </h2>
+                <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+                  Switch roles to inspect capabilities or jump straight into a dedicated login page.
+                </p>
+              </div>
 
-          {/* Four feature highlights */}
-          <section
-            id="features"
-            aria-label="Portal highlights"
-            className="mt-10 scroll-mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {FEATURE_HIGHLIGHTS.map((feature) => {
-              const Icon = feature.icon;
-              return (
-                <div
-                  key={feature.title}
-                  style={{ animationDelay: `${feature.delayMs}ms` }}
-                  className="animate-portal-reveal group rounded-3xl border border-white/15 bg-slate-950/65 p-5 text-white shadow-xl shadow-black/25 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/30 hover:bg-slate-900/75"
-                >
-                  <div
-                    className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl ring-1 transition-transform duration-300 group-hover:scale-105 ${feature.accent}`}
-                  >
-                    <Icon className="h-6 w-6" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Tabs
+                  items={ROLE_TAB_ITEMS}
+                  value={previewRole}
+                  onChange={(val) => {
+                    setPreviewRole(val);
+                    setLoginRole(val);
+                  }}
+                  variant="segmented"
+                />
+                <Badge variant="neutral">{activePreview.badge}</Badge>
+              </div>
+
+              <Card padding="p-6">
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                      {activePreview.label} Workspace
+                    </h3>
+                    <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                      {activePreview.summary}
+                    </p>
                   </div>
-                  <h3 className="text-base font-semibold tracking-tight text-white">
-                    {feature.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
-                    {feature.description}
-                  </p>
-                </div>
-              );
-            })}
-          </section>
 
-          {/* University Pillars Band */}
-          <section
-            id="pillars"
-            aria-label="Portal overview"
-            className="mt-14 scroll-mt-8 rounded-[32px] border border-white/15 bg-slate-950/60 p-6 sm:p-8 shadow-2xl backdrop-blur-xl"
-          >
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {PORTAL_PILLARS.map((pillar) => (
-                <div
-                  key={pillar.label}
-                  className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-white/25 hover:bg-white/[0.07]"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/90">
-                    {pillar.label}
-                  </p>
-                  <p className="mt-2 text-2xl font-extrabold tracking-tight text-white">
-                    {pillar.value}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                    {pillar.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
+                  {/* Capabilities */}
+                  <ul className="space-y-2.5">
+                    {activePreview.capabilities.map((cap) => (
+                      <li
+                        key={cap}
+                        className="flex items-start gap-2.5 text-sm text-zinc-700 dark:text-zinc-300"
+                      >
+                        <Check
+                          className="mt-0.5 h-4 w-4 shrink-0 text-accent-600 dark:text-accent-500"
+                          strokeWidth={2}
+                        />
+                        <span>{cap}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-          {/* How It Works Section */}
-          <section id="how-it-works" aria-label="How the portal works" className="mt-14 scroll-mt-8">
-            <div className="text-center">
-              <p className="text-xs font-bold uppercase tracking-[0.28em] text-amber-300">
-                Simple Onboarding
-              </p>
-              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                How Alumni Connect Works
-              </h2>
-              <p className="mx-auto mt-2 max-w-xl text-sm text-slate-300">
-                Get started in minutes and unlock mentorship, jobs, university MOUs, and campus events.
-              </p>
-            </div>
-
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              {HOW_IT_WORKS_STEPS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.step}
-                    className="rounded-3xl border border-white/15 bg-slate-950/65 p-6 shadow-xl backdrop-blur-xl transition hover:-translate-y-1 hover:border-white/30"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className={`inline-flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ${item.accent}`}>
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      <span className="text-2xl font-black tracking-tight text-white/20">
-                        {item.step}
+                  {/* Lightweight Workspace Preview */}
+                  <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-4">
+                    <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        Workspace Preview · {activePreview.previewMetric.label}
+                      </span>
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        {activePreview.previewMetric.value}
                       </span>
                     </div>
-                    <h3 className="mt-5 text-lg font-bold text-white">{item.title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-300">{item.description}</p>
+                    <div className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {activePreview.previewItems.map((item) => (
+                        <div
+                          key={item.title}
+                          className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                              {item.title}
+                            </p>
+                            <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {item.meta}
+                            </p>
+                          </div>
+                          <Badge variant="neutral">{item.tag}</Badge>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          </section>
 
-          {/* Interactive FAQ Section */}
-          <section id="faq" aria-label="Frequently asked questions" className="mt-14 scroll-mt-8">
-            <div className="mx-auto max-w-3xl rounded-[32px] border border-white/15 bg-slate-950/70 p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
-              <div className="text-center mb-6">
-                <p className="text-xs font-bold uppercase tracking-[0.28em] text-amber-300">
-                  Quick Answers
-                </p>
-                <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white">
-                  Frequently Asked Questions
-                </h2>
+                  {/* Role login actions + registration */}
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <Link to={activePreview.loginPath}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        rightIcon={<ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                      >
+                        {activePreview.ctaLabel}
+                      </Button>
+                    </Link>
+                    <Link to="/register">
+                      <Button variant="secondary" size="sm">
+                        New Member Registration
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Quick direct links to all 3 dedicated portals */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Link
+                  to="/login/student"
+                  className="card card-hover flex items-center justify-between px-4 py-3 text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />
+                    Student Login
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+                </Link>
+                <Link
+                  to="/login/alumni"
+                  className="card card-hover flex items-center justify-between px-4 py-3 text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />
+                    Alumni Login
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+                </Link>
+                <Link
+                  to="/login/admin"
+                  className="card card-hover flex items-center justify-between px-4 py-3 text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />
+                    Admin Login
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+                </Link>
               </div>
+            </div>
 
-              <div className="space-y-3">
-                {FAQ_ITEMS.map((faq, idx) => {
-                  const isOpen = openFaqIndex === idx;
-                  return (
-                    <div
-                      key={faq.question}
-                      className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] transition hover:border-white/25"
-                    >
+            {/* Direct Unified Login Form */}
+            <div className="lg:col-span-5">
+              <Card padding="p-6 sm:p-7">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                      Sign in
+                    </h3>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      Choose your role and enter your portal credentials.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <Tabs
+                    items={ROLE_TAB_ITEMS}
+                    value={loginRole}
+                    onChange={(val) => {
+                      setLoginRole(val);
+                      setAuthError('');
+                    }}
+                    variant="segmented"
+                    className="w-full justify-between"
+                  />
+                </div>
+
+                {authError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/25 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
+                  >
+                    {authError}
+                  </div>
+                )}
+
+                <form className="mt-5 space-y-4" onSubmit={handleSubmit(handleSignIn)} noValidate>
+                  <Input
+                    id="portal-email"
+                    type="email"
+                    label="Email address"
+                    placeholder={`${loginRole}@spuvvn.edu`}
+                    autoComplete="email"
+                    error={errors.email?.message}
+                    {...register('email', {
+                      required: 'Email address is required',
+                      pattern: {
+                        value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                        message: 'Enter a valid email address',
+                      },
+                    })}
+                  />
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label
+                        htmlFor="portal-password"
+                        className="text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                      >
+                        Password
+                      </label>
                       <button
                         type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
-                        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                        onClick={() => setShowForgotModal(true)}
+                        className="text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
                       >
-                        <span>{faq.question}</span>
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-amber-300 transition-transform duration-200 ${
-                            isOpen ? 'rotate-180' : ''
-                          }`}
-                        />
+                        Forgot password?
                       </button>
-                      {isOpen && (
-                        <div className="border-t border-white/10 px-5 py-3.5 text-sm leading-6 text-slate-300">
-                          {faq.answer}
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
-        </main>
+                    <div className="relative">
+                      <input
+                        id="portal-password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        className={`input pr-10 ${errors.password ? 'input-error' : ''}`}
+                        {...register('password', {
+                          required: 'Password is required',
+                          minLength: {
+                            value: 6,
+                            message: 'Password must be at least 6 characters',
+                          },
+                        })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                        ) : (
+                          <Eye className="h-4 w-4" strokeWidth={1.75} />
+                        )}
+                      </button>
+                    </div>
+                    {errors.password && (
+                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                        {errors.password.message}
+                      </p>
+                    )}
+                  </div>
 
-        {/* Functioning Interactive Footer */}
-        <footer className="mt-16 rounded-[32px] border border-white/15 bg-slate-950/80 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl">
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Brand & CTA */}
-            <div>
-              <div className="flex items-center gap-3">
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow">
-                  <Award className="h-5 w-5 text-primary-600" />
+                  <Button type="submit" variant="primary" fullWidth loading={isSubmitting}>
+                    Continue as {loginRole.charAt(0).toUpperCase() + loginRole.slice(1)}
+                  </Button>
+                </form>
+
+                <div className="mt-5 border-t border-zinc-200 dark:border-zinc-800 pt-4 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                  <span>Need a student or alumni account?</span>
+                  <Link
+                    to={loginRole === 'alumni' ? '/register?role=alumni' : '/register?role=student'}
+                    className="font-medium text-accent-600 dark:text-accent-500 hover:underline"
+                  >
+                    Register
+                  </Link>
                 </div>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-white">
-                    Sardar Patel University
+              </Card>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Core Modules: 3 Roles, Jobs & MOUs, Events & Notices, 1-on-1 Chat */}
+      <section className="border-b border-zinc-200 dark:border-zinc-800">
+        <div className="mx-auto max-w-container px-4 py-16 sm:px-6 lg:px-8">
+          <div className="max-w-xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Platform Modules
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+              Built around clarity, not noise
+            </h2>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {landing.pillars.map((pillar) => {
+              const Icon = PILLAR_ICONS[pillar.key] || FileText;
+              return (
+                <Card key={pillar.key} padding="p-5">
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300">
+                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                  </div>
+                  <h3 className="mt-4 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {pillar.description}
                   </p>
-                  <p className="text-xs text-amber-200/85">Alumni Connect</p>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Trust & Highlights: Featured MOUs, Events Preview, Mentorship Stories */}
+      <section className="border-b border-zinc-200 dark:border-zinc-800">
+        <div className="mx-auto max-w-container px-4 py-16 sm:px-6 lg:px-8 space-y-14">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            {/* MOUs */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Institutional Partnerships
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+                    Featured MOU highlights
+                  </h2>
                 </div>
+                <Badge variant="neutral">Verified</Badge>
               </div>
-              <p className="mt-3 text-xs leading-5 text-slate-300">
-                Connecting students, alumni mentors, and university leadership in one unified
-                career and partnership network.
+              <div className="mt-5 space-y-3">
+                {landing.mous.map((mou) => (
+                  <Card key={mou.id} padding="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        {mou.organization}
+                      </h3>
+                      <span className="shrink-0 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        {mou.validity}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-medium text-accent-600 dark:text-accent-500">
+                      {mou.focus}
+                    </p>
+                    <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {mou.benefit}
+                    </p>
+                  </Card>
+                ))}
+              </div>
+            </div>
+
+            {/* Events preview */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Campus & Online Calendar
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+                    Upcoming events preview
+                  </h2>
+                </div>
+                <Badge variant="neutral">RSVP in Portal</Badge>
+              </div>
+              <div className="mt-5 space-y-3">
+                {landing.events.map((evt) => (
+                  <Card key={evt.id} padding="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        {evt.title}
+                      </h3>
+                      <Badge variant="neutral">{evt.category}</Badge>
+                    </div>
+                    <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {evt.date} · {evt.mode}
+                    </p>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mentorship Stories */}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Mentorship Outcomes
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+              Stories from the community
+            </h2>
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {landing.stories.map((story) => (
+                <Card key={story.id} padding="p-5" className="flex flex-col justify-between">
+                  <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                    “{story.quote}”
+                  </p>
+                  <div className="mt-5 border-t border-zinc-200 dark:border-zinc-800 pt-3">
+                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {story.student}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {story.studentMeta}
+                    </p>
+                    <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+                      {story.mentor}
+                    </p>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works & About Portal */}
+      <section id="how-it-works" className="scroll-mt-20 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="mx-auto max-w-container px-4 py-16 sm:px-6 lg:px-8 space-y-14">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              How Alumni Connect Works
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+              From sign-up to meaningful mentorship
+            </h2>
+            <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {landing.steps.map((item) => (
+                <Card key={item.step} padding="p-5">
+                  <span className="text-xs font-semibold tabular-nums text-accent-600 dark:text-accent-500">
+                    {item.step}
+                  </span>
+                  <h3 className="mt-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {item.description}
+                  </p>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          <Card id="about-portal" padding="p-6 sm:p-8" className="scroll-mt-20">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-center">
+              <div className="md:col-span-8">
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  About Portal
+                </p>
+                <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+                  Built for Sardar Patel University
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  Alumni Connect serves as the institutional bridge between current students in
+                  Vallabh Vidyanagar and SPU graduates worldwide—centralizing verified mentorship,
+                  career referrals, active MOUs, and university announcements in one accessible
+                  platform.
+                </p>
+              </div>
+              <div className="md:col-span-4 flex flex-wrap md:justify-end gap-2.5">
+                <Link to="/register">
+                  <Button variant="primary">New Member Registration</Button>
+                </Link>
+                <Button variant="secondary" onClick={() => setShowContactModal(true)}>
+                  Help Center
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </section>
+
+      {/* Help Center / Searchable FAQ */}
+      <section id="faq" className="scroll-mt-20">
+        <div id="help-center" className="mx-auto max-w-container px-4 py-16 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Help Center & FAQ
               </p>
-              <Link
-                to="/register"
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-4 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
-              >
-                <span>Join Alumni Network</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <h2 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-3xl">
+                Frequently asked questions
+              </h2>
+              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+                Search common answers about registration, verification, mentorship chats, and MOUs.
+              </p>
+              <div className="mt-5">
+                <Input
+                  id="faq-search"
+                  type="search"
+                  aria-label="Search frequently asked questions"
+                  placeholder="Search questions (e.g. mentor, password, MOU)..."
+                  leftIcon={<Search className="h-4 w-4" strokeWidth={1.75} />}
+                  value={faqQuery}
+                  onChange={(e) => setFaqQuery(e.target.value)}
+                />
+              </div>
+              <div className="mt-4">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowContactModal(true)}
+                  leftIcon={<Mail className="h-4 w-4" strokeWidth={1.75} />}
+                >
+                  Contact portal support
+                </Button>
+              </div>
             </div>
 
-            {/* Portals Column */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                Portals
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm text-slate-300">
-                <li>
-                  <Link
-                    to="/login/student"
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Student Login
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to="/login/alumni"
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Alumni Login
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to="/login/admin"
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Admin Login
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to="/register"
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Register Account
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* Explore Page Column */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                Explore
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm text-slate-300">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('roles')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Role Portals
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('features')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Portal Highlights
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('how-it-works')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    How It Works
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('faq')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    FAQ
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Support & Policies Column */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                Support & Info
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm text-slate-300">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('about')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    About Portal
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('help')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Help Center
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('privacy')}
-                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    Terms & Privacy
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={handleCopySupportEmail}
-                    className="inline-flex items-center gap-1.5 transition hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>alumni@spu.edu.in</span>
-                  </button>
-                </li>
-              </ul>
+            <div className="lg:col-span-7">
+              {filteredFaqs.length > 0 ? (
+                <Accordion items={filteredFaqs} defaultOpenIndex={0} />
+              ) : (
+                <EmptyState
+                  icon={Search}
+                  title="No matching questions"
+                  description="Try clearing your search filter or reach out to SPU Alumni support."
+                  action={
+                    <Button variant="secondary" size="sm" onClick={() => setFaqQuery('')}>
+                      Reset search
+                    </Button>
+                  }
+                />
+              )}
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-400 sm:flex-row">
-            <p>© {new Date().getFullYear()} Sardar Patel University — Alumni Connect. All rights reserved.</p>
-            <button
-              type="button"
-              onClick={() => scrollToSection('top')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-medium text-slate-200 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+      {/* Forgot Password Modal */}
+      <Modal
+        isOpen={showForgotModal}
+        onClose={() => setShowForgotModal(false)}
+        title="Reset password"
+        description="Enter your registered email address and we will send you a password reset link."
+        size="sm"
+      >
+        <form onSubmit={handlePasswordReset} className="space-y-4">
+          <Input
+            id="landing-reset-email"
+            type="email"
+            label="Email address"
+            required
+            placeholder="you@spuvvn.edu"
+            value={resetEmail}
+            onChange={(e) => setResetEmail(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setShowForgotModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={resetSending}>
+              Send reset link
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Help Center Modal */}
+      <Modal
+        isOpen={showContactModal}
+        onClose={() => setShowContactModal(false)}
+        title="SPU Alumni Connect Help Center"
+        description="Need help verifying your batch record or recovering account access?"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Portal Support Email
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                {SUPPORT_EMAIL}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Copy className="h-3.5 w-3.5" strokeWidth={1.75} />}
+              onClick={copySupportEmail}
             >
-              <span>Back to top</span>
-              <ArrowUp className="h-3.5 w-3.5" />
-            </button>
+              Copy
+            </Button>
           </div>
-        </footer>
-      </div>
-
-      <PortalModal modalType={activeModal} onClose={closeModal} />
-    </div>
+          <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Include your full name, graduation year or enrollment ID, and department so university
+            administrators can verify your record promptly.
+          </p>
+          <div className="flex justify-end">
+            <Button variant="primary" size="sm" onClick={() => setShowContactModal(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </AuthShell>
   );
 };
 

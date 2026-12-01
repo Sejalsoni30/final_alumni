@@ -1,638 +1,560 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth, resolveAssetUrl } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
+import toast from 'react-hot-toast';
 import {
-  Users,
-  Search,
-  Building,
-  MapPin,
-  UserPlus,
-  MessageCircle,
   Bookmark,
-  Eye,
-  X,
-  GraduationCap,
   Briefcase,
   ExternalLink,
+  GraduationCap,
+  MapPin,
+  MessageSquare,
+  UserPlus,
+  Users,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useAuth } from '../../contexts/AuthContext';
+import { workspaceService } from '../../services/workspaceService';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  Pagination,
+  SearchFilterBar,
+  Select,
+  SkeletonCard,
+  Tabs,
+  Textarea,
+} from '../../components/ui';
 
 const AlumniDirectory = () => {
-  const { api, user } = useAuth();
-  const [directoryRole, setDirectoryRole] = useState(user?.role === 'alumni' ? 'student' : 'alumni');
-  const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [yearFilter, setYearFilter] = useState('');
-  const [branchFilter, setBranchFilter] = useState('');
-  const [schoolFilter, setSchoolFilter] = useState('');
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [branches, setBranches] = useState([]);
-  const [years, setYears] = useState([]);
-  const [schools, setSchools] = useState([]);
-  const [connections, setConnections] = useState([]);
-  const [selectedMember, setSelectedMember] = useState(null);
-  const [savedIds, setSavedIds] = useState(() => {
-    try {
-      const key = `spu_saved_mentors_${user?._id || 'guest'}`;
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const { user } = useAuth();
   const navigate = useNavigate();
 
-  useEffect(() => {
+  const [alumni, setAlumni] = useState([]);
+  const [connections, setConnections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [viewTab, setViewTab] = useState('all'); // all | bookmarked | connected
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filters, setFilters] = useState({
+    batch: '',
+    branch: '',
+    company: '',
+    location: '',
+    skill: '',
+  });
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1 });
+  const [bookmarkedIds, setBookmarkedIds] = useState([]);
+
+  // Mentorship request & quick profile modal
+  const [selectedAlumni, setSelectedAlumni] = useState(null);
+  const [requestTarget, setRequestTarget] = useState(null);
+  const [requestNote, setRequestNote] = useState('');
+  const [requestSending, setRequestSending] = useState(false);
+
+  const loadDirectory = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const key = `spu_saved_mentors_${user?._id || 'guest'}`;
-      localStorage.setItem(key, JSON.stringify(savedIds));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [savedIds, user?._id]);
+      const params = {
+        role: 'alumni',
+        page,
+        limit: 12,
+      };
+      if (searchTerm.trim()) params.search = searchTerm.trim();
+      if (filters.batch) params.batch = filters.batch;
+      if (filters.company) params.company = filters.company;
+      if (filters.location) params.location = filters.location;
 
-  const toggleSaveMember = (member) => {
-    setSavedIds((prev) => {
-      const exists = prev.includes(member._id);
-      const next = exists ? prev.filter((id) => id !== member._id) : [...prev, member._id];
-      toast.success(exists ? `Removed ${member.name} from saved` : `Saved ${member.name}`);
-      return next;
-    });
-  };
+      const [usersRes, connRes] = await Promise.all([
+        workspaceService.fetchUsers(params),
+        workspaceService.fetchConnections().catch(() => []),
+      ]);
 
-  const fetchConnections = useCallback(async () => {
-    try {
-      const response = await api.get('/users/connections');
-      setConnections(response.data.connections || []);
-    } catch (error) {
-      console.error('Failed to fetch connections:', error);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    fetchConnections();
-  }, [fetchConnections]);
-
-  const getConnectionStatus = (userId) => {
-    const conn = connections.find((c) => c.user?._id === userId);
-    return conn ? conn.status : 'none';
-  };
-
-  const acceptedAlumni = connections.filter(
-    (conn) => conn.status === 'accepted' && conn.user?.role === 'alumni'
-  );
-
-  const pendingAlumni = connections.filter(
-    (conn) => conn.status === 'pending' && conn.user?.role === 'alumni'
-  );
-
-  const handleConnect = useCallback(
-    async (memberId) => {
-      try {
-        await api.post(`/users/${memberId}/connect`);
-        toast.success('Connection request sent!');
-        fetchConnections();
-      } catch (error) {
-        toast.error(error.response?.data?.message || 'Failed to send request');
-      }
-    },
-    [api, fetchConnections]
-  );
-
-  const handleMessage = (memberId) => {
-    const status = getConnectionStatus(memberId);
-    if (user?.role === 'student' && status !== 'accepted') {
-      toast.error('Please wait for connection approval before messaging');
-      return;
-    }
-    navigate(`/messages/conversation/${memberId}`);
-  };
-
-  const fetchMembers = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({ role: directoryRole, limit: 50 });
-      if (searchTerm) params.append('search', searchTerm);
-      if (yearFilter) params.append('graduationYear', yearFilter);
-      if (branchFilter) params.append('branch', branchFilter);
-      if (schoolFilter) params.append('school', schoolFilter);
-
-      const response = await api.get(`/users?${params.toString()}`);
-      const list = response.data.users || [];
-      setMembers(list);
-      setYears(
-        [...new Set(list.map((item) => item.profile?.graduationYear).filter(Boolean))].sort(
-          (a, b) => b - a
-        )
-      );
-      setBranches([...new Set(list.map((item) => item.profile?.branch).filter(Boolean))].sort());
-      setSchools([...new Set(list.map((item) => item.profile?.school).filter(Boolean))].sort());
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to fetch directory');
+      setAlumni(usersRes?.users || []);
+      setPagination({
+        total: usersRes?.pagination?.total || (usersRes?.users?.length || 0),
+        pages: usersRes?.pagination?.pages || 1,
+      });
+      setConnections(connRes || []);
+      setBookmarkedIds(workspaceService.getBookmarkedIds('mentor', user?._id));
+    } catch (err) {
+      console.error('Failed to load directory:', err);
+      setError('Unable to load the alumni directory right now.');
     } finally {
       setLoading(false);
     }
-  }, [api, branchFilter, directoryRole, schoolFilter, searchTerm, yearFilter]);
+  }, [filters.batch, filters.company, filters.location, page, searchTerm, user?._id]);
 
   useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
+    loadDirectory();
+  }, [loadDirectory]);
 
-  const visibleMembers = useMemo(() => {
-    if (!savedOnly) return members;
-    return members.filter((m) => savedIds.includes(m._id));
-  }, [members, savedIds, savedOnly]);
+  const getConnectionStatus = useCallback(
+    (otherId) => {
+      const match = connections.find(
+        (c) =>
+          String(c.requester?._id || c.requester) === String(otherId) ||
+          String(c.recipient?._id || c.recipient) === String(otherId)
+      );
+      return match?.status || null;
+    },
+    [connections]
+  );
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
+  // Client-side refinement for branch, skills, bookmarked, connected
+  const displayedAlumni = useMemo(() => {
+    return alumni.filter((person) => {
+      if (person._id === user?._id) return false;
+      if (filters.branch) {
+        const branchVal = `${person.profile?.branch || ''} ${person.profile?.school || ''}`.toLowerCase();
+        if (!branchVal.includes(filters.branch.toLowerCase())) return false;
+      }
+      if (filters.skill) {
+        const skills = (person.profile?.skills || []).join(' ').toLowerCase();
+        if (!skills.includes(filters.skill.toLowerCase())) return false;
+      }
+      if (viewTab === 'bookmarked' && !bookmarkedIds.includes(person._id)) return false;
+      if (viewTab === 'connected' && getConnectionStatus(person._id) !== 'accepted') return false;
+      return true;
+    });
+  }, [alumni, bookmarkedIds, filters.branch, filters.skill, getConnectionStatus, user?._id, viewTab]);
+
+  const handleToggleBookmark = (targetId) => {
+    const { ids, saved } = workspaceService.toggleBookmark('mentor', user?._id, targetId);
+    setBookmarkedIds(ids);
+    toast.success(saved ? 'Mentor saved to bookmarks' : 'Removed from bookmarks');
+  };
+
+  const handleOpenRequestModal = (person) => {
+    setRequestTarget(person);
+    setRequestNote(
+      `Hello ${person.name}, I am exploring roles in ${
+        person.profile?.currentCompany || 'your domain'
+      } and would appreciate your mentorship.`
     );
-  }
+  };
+
+  const handleSendRequest = async (e) => {
+    e.preventDefault();
+    if (!requestTarget) return;
+    setRequestSending(true);
+    try {
+      await workspaceService.sendConnectionRequest(requestTarget._id, requestNote.trim());
+      toast.success(`Mentorship request sent to ${requestTarget.name}`);
+      setRequestTarget(null);
+      setRequestNote('');
+      const updated = await workspaceService.fetchConnections().catch(() => []);
+      setConnections(updated);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to send mentorship request');
+    } finally {
+      setRequestSending(false);
+    }
+  };
+
+  const hasActiveFilters = Boolean(
+    searchTerm ||
+      filters.batch ||
+      filters.branch ||
+      filters.company ||
+      filters.location ||
+      filters.skill
+  );
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setFilters({ batch: '', branch: '', company: '', location: '', skill: '' });
+    setPage(1);
+  };
+
+  const batches = Array.from({ length: 30 }, (_, idx) => String(new Date().getFullYear() - idx));
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="page-title mb-1">
-            {directoryRole === 'alumni' ? 'Alumni Directory' : 'Student Directory'}
-          </h1>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Directory
+          </p>
+          <h1 className="mt-1 page-title">Alumni & Mentors</h1>
           <p className="page-description">
-            Connect with Sardar Patel University alumni, mentors, and students
+            Search verified SPU alumni by batch, branch, company, location, and skills.
           </p>
         </div>
 
-        {/* Directory Mode & Saved Filter */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1">
-            <button
-              type="button"
-              onClick={() => setDirectoryRole('alumni')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                directoryRole === 'alumni'
-                  ? 'bg-primary-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-              }`}
-            >
-              Alumni
-            </button>
-            <button
-              type="button"
-              onClick={() => setDirectoryRole('student')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                directoryRole === 'student'
-                  ? 'bg-primary-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-              }`}
-            >
-              Students
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setSavedOnly((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-              savedOnly
-                ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-            }`}
-          >
-            <Bookmark className="h-3.5 w-3.5" />
-            <span>Saved ({savedIds.length})</span>
-          </button>
-        </div>
+        <Tabs
+          items={[
+            { value: 'all', label: 'All Alumni', count: pagination.total },
+            { value: 'bookmarked', label: 'Bookmarked', count: bookmarkedIds.length },
+            {
+              value: 'connected',
+              label: 'Connected',
+              count: connections.filter((c) => c.status === 'accepted').length,
+            },
+          ]}
+          value={viewTab}
+          onChange={setViewTab}
+          variant="segmented"
+        />
       </div>
 
-      {/* Connected Alumni Section */}
-      {acceptedAlumni.length > 0 && (
-        <div className="card">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">My Connected Alumni</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Alumni who accepted your connection request.
-              </p>
-            </div>
-            <span className="badge badge-success">{acceptedAlumni.length} connected</span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {acceptedAlumni.map((conn) => (
-              <div
-                key={conn.user._id}
-                className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/60"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-semibold text-slate-900 dark:text-white">{conn.user.name}</p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
-                      {conn.user.profile?.currentCompany ||
-                        conn.user.profile?.branch ||
-                        conn.user.profile?.school ||
-                        'Alumni'}
-                    </p>
-                  </div>
-                  <span className="badge badge-success">Connected</span>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleMessage(conn.user._id)}
-                    className="btn btn-primary btn-sm"
-                  >
-                    Message
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMember(conn.user)}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    View Profile
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {pendingAlumni.length > 0 && (
-        <div className="card">
-          <div className="flex items-center justify-between gap-4 mb-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Pending Requests
-              </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Waiting for approval.
-              </p>
-            </div>
-            <span className="badge badge-warning">{pendingAlumni.length} pending</span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {pendingAlumni.map((conn) => (
-              <div
-                key={conn.user._id}
-                className="rounded-2xl border border-amber-200 dark:border-amber-800/50 p-4 bg-amber-50/70 dark:bg-amber-950/20 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <p className="font-semibold text-slate-900 dark:text-white">{conn.user.name}</p>
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
-                    {conn.user.profile?.currentCompany || conn.user.profile?.branch || 'Alumni'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedMember(conn.user)}
-                  className="btn btn-secondary btn-sm"
-                >
-                  View Profile
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Search and Filter */}
-      <div className="card">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="lg:col-span-2 relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-            <input
-              type="text"
-              placeholder="Search by name, company, school, or branch..."
-              className="input pl-10"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+      {/* Search and Filters */}
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={(val) => {
+          setSearchTerm(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search by name, title, company, or expertise..."
+        hasActiveFilters={hasActiveFilters}
+        onClear={clearFilters}
+        filters={
+          <>
+            <Select
+              aria-label="Filter by batch year"
+              value={filters.batch}
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, batch: e.target.value }));
+                setPage(1);
+              }}
+              className="sm:w-36"
+            >
+              <option value="">All batches</option>
+              {batches.map((y) => (
+                <option key={y} value={y}>
+                  Class of {y}
+                </option>
+              ))}
+            </Select>
+            <Input
+              aria-label="Filter by branch or department"
+              placeholder="Branch / Dept"
+              value={filters.branch}
+              onChange={(e) => setFilters((prev) => ({ ...prev, branch: e.target.value }))}
+              className="sm:w-36"
             />
-          </div>
-          <select className="input" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
-            <option value="">All Years</option>
-            {years.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-          <select
-            className="input"
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-          >
-            <option value="">All Branches</option>
-            {branches.map((branch) => (
-              <option key={branch} value={branch}>
-                {branch}
-              </option>
-            ))}
-          </select>
-          <select
-            className="input"
-            value={schoolFilter}
-            onChange={(e) => setSchoolFilter(e.target.value)}
-          >
-            <option value="">All Schools</option>
-            {schools.map((school) => (
-              <option key={school} value={school}>
-                {school}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            <Input
+              aria-label="Filter by company"
+              placeholder="Company"
+              value={filters.company}
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, company: e.target.value }));
+                setPage(1);
+              }}
+              className="sm:w-36"
+            />
+            <Input
+              aria-label="Filter by location"
+              placeholder="Location"
+              value={filters.location}
+              onChange={(e) => {
+                setFilters((prev) => ({ ...prev, location: e.target.value }));
+                setPage(1);
+              }}
+              className="sm:w-32"
+            />
+            <Input
+              aria-label="Filter by skill"
+              placeholder="Skill (e.g. React)"
+              value={filters.skill}
+              onChange={(e) => setFilters((prev) => ({ ...prev, skill: e.target.value }))}
+              className="sm:w-36"
+            />
+          </>
+        }
+      />
 
       {/* Directory Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {visibleMembers.map((member) => {
-          const avatarUrl = resolveAssetUrl(member.profile?.avatar);
-          const status = getConnectionStatus(member._id);
-          const isSaved = savedIds.includes(member._id);
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <SkeletonCard key={idx} />
+          ))}
+        </div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadDirectory} />
+      ) : displayedAlumni.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="No matching alumni found"
+          description="Try broadening your filters or clearing your active search terms."
+          action={
+            hasActiveFilters && (
+              <Button variant="secondary" size="sm" onClick={clearFilters}>
+                Clear all filters
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {displayedAlumni.map((person) => {
+              const status = getConnectionStatus(person._id);
+              const isSaved = bookmarkedIds.includes(person._id);
 
-          return (
-            <div key={member._id} className="card flex flex-col justify-between hover:-translate-y-0.5">
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    {avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt={member.name}
-                        className="w-14 h-14 rounded-2xl object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 bg-primary-50 dark:bg-primary-900/40 rounded-2xl flex items-center justify-center shrink-0">
-                        <span className="text-primary-600 dark:text-primary-300 font-bold text-lg">
-                          {member.name?.charAt(0)?.toUpperCase()}
-                        </span>
+              return (
+                <Card key={person._id} padding="p-5" className="flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAlumni(person)}
+                        className="flex items-center gap-3 text-left min-w-0 group"
+                      >
+                        <Avatar src={person.profile?.avatar} name={person.name} size="md" />
+                        <div className="min-w-0">
+                          <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent-600 dark:group-hover:text-accent-400">
+                            {person.name}
+                          </h3>
+                          <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                            {person.profile?.jobTitle || 'Alumnus'}
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBookmark(person._id)}
+                        aria-label={isSaved ? 'Remove mentor bookmark' : 'Bookmark mentor'}
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                          isSaved
+                            ? 'border-accent-500 bg-accent-50 text-accent-600 dark:bg-accent-950/30 dark:text-accent-400'
+                            : 'border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
+                        }`}
+                      >
+                        <Bookmark
+                          className="h-3.5 w-3.5"
+                          fill={isSaved ? 'currentColor' : 'none'}
+                          strokeWidth={1.75}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="mt-4 space-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {person.profile?.currentCompany && (
+                        <div className="flex items-center gap-2">
+                          <Briefcase className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                          <span className="truncate">{person.profile.currentCompany}</span>
+                        </div>
+                      )}
+                      {person.profile?.location && (
+                        <div className="flex items-center gap-2">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                          <span className="truncate">{person.profile.location}</span>
+                        </div>
+                      )}
+                      {person.profile?.graduationYear && (
+                        <div className="flex items-center gap-2">
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                          <span className="truncate">
+                            Class of {person.profile.graduationYear}
+                            {person.profile?.branch ? ` · ${person.profile.branch}` : ''}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {person.profile?.skills?.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {person.profile.skills.slice(0, 4).map((sk) => (
+                          <Badge key={sk} variant="neutral">
+                            {sk}
+                          </Badge>
+                        ))}
                       </div>
                     )}
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                        {member.name}
-                      </h3>
-                      {member.profile?.currentCompany && (
-                        <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
-                          {member.profile.currentCompany}
-                        </p>
-                      )}
-                      {member.profile?.jobTitle && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {member.profile.jobTitle}
-                        </p>
-                      )}
-                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleSaveMember(member)}
-                    aria-label={isSaved ? 'Remove bookmark' : 'Save member'}
-                    className={`p-2 rounded-xl transition ${
-                      isSaved
-                        ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300'
-                        : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  {member.profile?.branch && (
-                    <p className="flex items-center gap-1.5">
-                      <Building className="w-3.5 h-3.5 shrink-0" />
-                      <span>{member.profile.branch}</span>
-                    </p>
-                  )}
-                  {member.profile?.school && (
-                    <p className="flex items-center gap-1.5">
-                      <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-                      <span>{member.profile.school}</span>
-                    </p>
-                  )}
-                  {member.profile?.location && (
-                    <p className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 shrink-0" />
-                      <span>{member.profile.location}</span>
-                    </p>
-                  )}
-                  {member.profile?.graduationYear && (
-                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                      Batch of {member.profile.graduationYear}
-                    </p>
-                  )}
-                </div>
-
-                {Array.isArray(member.profile?.skills) && member.profile.skills.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {member.profile.skills.slice(0, 3).map((skill) => (
-                      <span key={skill} className="badge badge-secondary text-[11px]">
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-700/70">
-                {status !== 'none' && (
-                  <div className="mb-3">
-                    <span
-                      className={`badge ${
-                        status === 'accepted'
-                          ? 'badge-success'
-                          : status === 'pending'
-                          ? 'badge-warning'
-                          : 'badge-secondary'
-                      }`}
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-zinc-200 dark:border-zinc-800 pt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedAlumni(person)}
                     >
-                      {status === 'accepted'
-                        ? 'Connected'
-                        : status.charAt(0).toUpperCase() + status.slice(1)}
-                    </span>
+                      View profile
+                    </Button>
+
+                    {status === 'accepted' ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                        onClick={() => navigate(`/messages/conversation/${person._id}`)}
+                      >
+                        Message
+                      </Button>
+                    ) : status === 'pending' ? (
+                      <Badge variant="warning">Request pending</Badge>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                        onClick={() => handleOpenRequestModal(person)}
+                      >
+                        Request Mentor
+                      </Button>
+                    )}
                   </div>
-                )}
+                </Card>
+              );
+            })}
+          </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {status !== 'accepted' && member._id !== user?._id && (
-                    <button
-                      type="button"
-                      onClick={() => handleConnect(member._id)}
-                      className="btn btn-success btn-sm inline-flex items-center gap-1.5"
-                      disabled={status === 'pending'}
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>{status === 'pending' ? 'Pending' : 'Connect'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleMessage(member._id)}
-                    className="btn btn-primary btn-sm inline-flex items-center gap-1.5"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Message</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMember(member)}
-                    className="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Profile</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {visibleMembers.length === 0 && (
-        <div className="card text-center py-12">
-          <Users className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-            No {directoryRole === 'alumni' ? 'alumni' : 'students'} found
-          </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {savedOnly
-              ? 'You have no saved members matching this filter yet.'
-              : 'Try adjusting your search or filters.'}
-          </p>
-        </div>
+          <Pagination
+            page={page}
+            pages={pagination.pages}
+            onPageChange={(next) => setPage(next)}
+          />
+        </>
       )}
 
-      {/* Member Quick Profile Modal */}
-      {selectedMember && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedMember(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-primary-50 dark:bg-primary-900/40 flex items-center justify-center text-primary-600 dark:text-primary-300 font-bold text-xl">
-                  {selectedMember.name?.charAt(0)?.toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                    {selectedMember.name}
-                  </h3>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                    {selectedMember.role}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedMember(null)}
-                aria-label="Close profile preview"
-                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-              {selectedMember.profile?.bio && (
-                <p className="leading-relaxed text-slate-700 dark:text-slate-200">
-                  {selectedMember.profile.bio}
+      {/* Profile Inspection Modal */}
+      <Modal
+        isOpen={Boolean(selectedAlumni)}
+        onClose={() => setSelectedAlumni(null)}
+        title={selectedAlumni?.name || 'Alumni Profile'}
+        description={
+          selectedAlumni
+            ? `${selectedAlumni.profile?.jobTitle || 'Alumnus'}${
+                selectedAlumni.profile?.currentCompany
+                  ? ` at ${selectedAlumni.profile.currentCompany}`
+                  : ''
+              }`
+            : ''
+        }
+        size="md"
+      >
+        {selectedAlumni && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3.5">
+              <Avatar
+                src={selectedAlumni.profile?.avatar}
+                name={selectedAlumni.name}
+                size="lg"
+              />
+              <div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Class of {selectedAlumni.profile?.graduationYear || 'N/A'}
+                  {selectedAlumni.profile?.branch ? ` · ${selectedAlumni.profile.branch}` : ''}
                 </p>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-4 text-xs">
-                {selectedMember.profile?.currentCompany && (
-                  <p className="flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-slate-400" />
-                    <span>
-                      {selectedMember.profile.jobTitle
-                        ? `${selectedMember.profile.jobTitle} at `
-                        : ''}
-                      {selectedMember.profile.currentCompany}
-                    </span>
-                  </p>
-                )}
-                {selectedMember.profile?.branch && (
-                  <p className="flex items-center gap-2">
-                    <Building className="w-4 h-4 text-slate-400" />
-                    <span>{selectedMember.profile.branch}</span>
-                  </p>
-                )}
-                {selectedMember.profile?.graduationYear && (
-                  <p className="flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-slate-400" />
-                    <span>Batch of {selectedMember.profile.graduationYear}</span>
-                  </p>
-                )}
-                {selectedMember.profile?.location && (
-                  <p className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-slate-400" />
-                    <span>{selectedMember.profile.location}</span>
+                {selectedAlumni.profile?.location && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {selectedAlumni.profile.location}
                   </p>
                 )}
               </div>
-
-              {Array.isArray(selectedMember.profile?.skills) &&
-                selectedMember.profile.skills.length > 0 && (
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                      Skills
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedMember.profile.skills.map((skill) => (
-                        <span key={skill} className="badge badge-primary">
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              {selectedMember.profile?.linkedin && (
-                <a
-                  href={selectedMember.profile.linkedin}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400"
-                >
-                  <span>LinkedIn Profile</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const id = selectedMember._id;
-                  setSelectedMember(null);
-                  handleMessage(id);
-                }}
-                className="btn btn-primary btn-sm inline-flex items-center gap-1.5"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>Message</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedMember(null)}
-                className="btn btn-secondary btn-sm"
-              >
-                Close
-              </button>
+            {selectedAlumni.profile?.bio && (
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+                {selectedAlumni.profile.bio}
+              </p>
+            )}
+
+            {selectedAlumni.profile?.skills?.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Skills & Expertise
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedAlumni.profile.skills.map((sk) => (
+                    <Badge key={sk} variant="neutral">
+                      {sk}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 dark:border-zinc-800 pt-4">
+              <div className="flex items-center gap-3">
+                {selectedAlumni.profile?.linkedin && (
+                  <a
+                    href={selectedAlumni.profile.linkedin}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+                  >
+                    LinkedIn <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+                {selectedAlumni.profile?.github && (
+                  <a
+                    href={selectedAlumni.profile.github}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+                  >
+                    Portfolio / GitHub <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {getConnectionStatus(selectedAlumni._id) === 'accepted' ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => navigate(`/messages/conversation/${selectedAlumni._id}`)}
+                  >
+                    Open 1-on-1 Chat
+                  </Button>
+                ) : getConnectionStatus(selectedAlumni._id) === 'pending' ? (
+                  <Badge variant="warning">Request pending</Badge>
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      const target = selectedAlumni;
+                      setSelectedAlumni(null);
+                      handleOpenRequestModal(target);
+                    }}
+                  >
+                    Request Mentorship
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      {/* Send Mentorship Request Modal */}
+      <Modal
+        isOpen={Boolean(requestTarget)}
+        onClose={() => setRequestTarget(null)}
+        title={`Request mentorship from ${requestTarget?.name || ''}`}
+        description="Introduce yourself briefly so your mentor knows how they can help."
+        size="sm"
+      >
+        <form onSubmit={handleSendRequest} className="space-y-4">
+          <Textarea
+            label="Message"
+            rows={4}
+            required
+            value={requestNote}
+            onChange={(e) => setRequestNote(e.target.value)}
+            placeholder="Share your batch, goals, and what you'd like advice on..."
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setRequestTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={requestSending}>
+              Send Request
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

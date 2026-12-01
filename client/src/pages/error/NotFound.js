@@ -1,42 +1,43 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Home, ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, SearchX } from 'lucide-react';
 import AuthShell from '../../components/AuthShell';
+import { Button, Card } from '../../components/ui';
 
 const NotFound = () => {
   return (
     <AuthShell backTo={null} maxWidthClass="max-w-md">
-      <div className="rounded-[28px] border border-white/75 bg-white/95 p-8 text-center text-slate-900 shadow-2xl backdrop-blur-2xl">
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100 text-slate-500 ring-1 ring-slate-200">
-          <Search className="h-10 w-10" />
+      <Card padding="p-8" className="text-center">
+        <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400">
+          <SearchX className="h-6 w-6" strokeWidth={1.75} />
         </div>
-        <p className="mt-5 text-xs font-bold uppercase tracking-[0.25em] text-primary-600">
-          Error 404
+        <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-zinc-400">
+          404
         </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
-          Page Not Found
+        <h1 className="mt-2 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+          Page not found
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          The page you're looking for doesn't exist or has been moved.
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+          The page you are looking for does not exist or has been moved.
         </p>
 
-        <div className="mt-7 space-y-3">
-          <Link
-            to="/"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:-translate-y-0.5"
-          >
-            <Home className="h-4 w-4" />
-            Go to Dashboard
+        <div className="mt-6 flex flex-col gap-2.5">
+          <Link to="/dashboard">
+            <Button variant="primary" fullWidth>
+              Go to Workspace
+            </Button>
           </Link>
-          <Link
-            to="/login"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Login
+          <Link to="/login">
+            <Button
+              variant="secondary"
+              fullWidth
+              leftIcon={<ArrowLeft className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              Back to Portal Home
+            </Button>
           </Link>
         </div>
-      </div>
+      </Card>
     </AuthShell>
   );
 };

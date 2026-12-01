@@ -1,220 +1,287 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { Users, Search, Edit, Trash2, Shield, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { CheckCircle2, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Modal,
+  SearchFilterBar,
+  Select,
+  SkeletonTable,
+  Table,
+} from '../../components/ui';
 
 const UserManagement = () => {
-  const { api } = useAuth();
+  const { api, user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [filter, setFilter] = useState({
-    role: '',
-    isActive: ''
-  });
+  const [filter, setFilter] = useState({ role: '', isActive: '' });
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ limit: '100' });
       if (filter.role) params.append('role', filter.role);
       if (filter.isActive !== '') params.append('isActive', filter.isActive);
-      if (searchTerm) params.append('search', searchTerm);
-      
-      const response = await api.get(`/users?${params.toString()}&limit=50`);
-      setUsers(response.data.users);
-    } catch (error) {
-      toast.error('Failed to fetch users');
+      if (searchTerm.trim()) params.append('search', searchTerm.trim());
+
+      const response = await api.get(`/users?${params.toString()}`);
+      setUsers(response.data?.users || []);
+    } catch (err) {
+      console.error('Failed to fetch users:', err);
+      setError('Failed to load user directory.');
     } finally {
       setLoading(false);
     }
-  }, [api, filter, searchTerm]);
+  }, [api, filter.isActive, filter.role, searchTerm]);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
 
-
-
-  const handleToggleActive = useCallback(async (userId, currentStatus) => {
+  const handleToggleActive = async (targetUser) => {
+    const nextActive = targetUser.isActive === false;
     try {
-      await api.put(`/users/${userId}`, { isActive: !currentStatus });
-      setUsers((prevUsers) =>
-        prevUsers.map((user) =>
-          user._id === userId ? { ...user, isActive: !currentStatus } : user
+      await api.put(`/users/${targetUser._id}`, { isActive: nextActive });
+      setUsers((prev) =>
+        prev.map((u) => (u._id === targetUser._id ? { ...u, isActive: nextActive } : u))
+      );
+      toast.success(nextActive ? 'Account activated' : 'Account suspended');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update status');
+    }
+  };
+
+  const handleToggleVerify = async (targetUser) => {
+    const nextVerified = !targetUser.profile?.isVerified;
+    try {
+      await api.put(`/users/${targetUser._id}`, {
+        profile: { isVerified: nextVerified },
+      });
+      setUsers((prev) =>
+        prev.map((u) =>
+          u._id === targetUser._id
+            ? { ...u, profile: { ...(u.profile || {}), isVerified: nextVerified } }
+            : u
         )
       );
-      toast.success('User status updated');
-    } catch (error) {
-      toast.error('Failed to update user status');
+      toast.success(nextVerified ? 'Member verified' : 'Verification removed');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update verification');
     }
-  }, [api]);
+  };
 
-  const handleDelete = useCallback(async (userId) => {
-    if (!window.confirm('Are you sure? This deletes the user permanently.')) return;
-    
+  const handleRoleChange = async (targetUser, nextRole) => {
+    if (targetUser._id === currentUser?._id) {
+      toast.error('You cannot change your own admin role');
+      return;
+    }
     try {
-      await api.delete(`/users/${userId}`);
-      setUsers((prevUsers) => prevUsers.filter((user) => user._id !== userId));
-      toast.success('User deleted successfully');
-    } catch (error) {
-      toast.error('Failed to delete user');
+      await api.put(`/users/${targetUser._id}`, { role: nextRole });
+      setUsers((prev) =>
+        prev.map((u) => (u._id === targetUser._id ? { ...u, role: nextRole } : u))
+      );
+      toast.success(`Role updated to ${nextRole}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to change role');
     }
-  }, [api]);
+  };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/users/${deleteTarget._id}`);
+      setUsers((prev) => prev.filter((u) => u._id !== deleteTarget._id));
+      toast.success('User removed');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete user');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const columns = [
+    {
+      key: 'name',
+      header: 'Member',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <Avatar src={row.profile?.avatar} name={row.name} size="sm" />
+          <div className="min-w-0">
+            <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">{row.name}</p>
+            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{row.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      render: (row) => (
+        <select
+          aria-label={`Role for ${row.name}`}
+          value={row.role}
+          disabled={row._id === currentUser?._id}
+          onChange={(e) => handleRoleChange(row, e.target.value)}
+          className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-800 dark:text-zinc-200 disabled:opacity-60"
+        >
+          <option value="student">Student</option>
+          <option value="alumni">Alumni</option>
+          <option value="admin">Admin</option>
+        </select>
+      ),
+    },
+    {
+      key: 'verification',
+      header: 'Verification',
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => handleToggleVerify(row)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium hover:opacity-80"
+        >
+          {row.profile?.isVerified || row.role === 'admin' ? (
+            <Badge variant="success">
+              <CheckCircle2 className="mr-1 h-3 w-3" />
+              Verified
+            </Badge>
+          ) : (
+            <Badge variant="warning">Pending</Badge>
+          )}
+        </button>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (row) => (
+        <Badge variant={row.isActive !== false ? 'success' : 'danger'}>
+          {row.isActive !== false ? 'Active' : 'Suspended'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={row._id === currentUser?._id}
+            onClick={() => handleToggleActive(row)}
+          >
+            {row.isActive !== false ? 'Suspend' : 'Activate'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={row._id === currentUser?._id}
+            aria-label={`Delete ${row.name}`}
+            onClick={() => setDeleteTarget(row)}
+          >
+            <Trash2 className="h-3.5 w-3.5 text-red-500" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">User Management</h1>
-        <p className="page-description">Manage students, alumni, and admin accounts</p>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          Administration
+        </p>
+        <h1 className="mt-1 page-title">User & Role Management</h1>
+        <p className="page-description">
+          Verify accounts, adjust portal roles, and suspend or restore member access.
+        </p>
       </div>
 
-      {/* Search and Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search users by name or email..."
-                className="input pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-          <select
-            className="input"
-            value={filter.role}
-            onChange={(e) => setFilter({...filter, role: e.target.value})}
-          >
-            <option value="">All Roles</option>
-            <option value="student">Students</option>
-            <option value="alumni">Alumni</option>
-            <option value="admin">Admins</option>
-          </select>
-          <select
-            className="input"
-            value={filter.isActive}
-            onChange={(e) => setFilter({...filter, isActive: e.target.value})}
-          >
-            <option value="">All Status</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </select>
-        </div>
-      </div>
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search members by name or email..."
+        hasActiveFilters={Boolean(searchTerm || filter.role || filter.isActive !== '')}
+        onClear={() => {
+          setSearchTerm('');
+          setFilter({ role: '', isActive: '' });
+        }}
+        filters={
+          <>
+            <Select
+              aria-label="Filter by role"
+              value={filter.role}
+              onChange={(e) => setFilter((p) => ({ ...p, role: e.target.value }))}
+              className="sm:w-36"
+            >
+              <option value="">All roles</option>
+              <option value="student">Students</option>
+              <option value="alumni">Alumni</option>
+              <option value="admin">Admins</option>
+            </Select>
+            <Select
+              aria-label="Filter by account status"
+              value={filter.isActive}
+              onChange={(e) => setFilter((p) => ({ ...p, isActive: e.target.value }))}
+              className="sm:w-36"
+            >
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Suspended</option>
+            </Select>
+          </>
+        }
+      />
 
-      {/* Users Table */}
-      <div className="card overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                User
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Role
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Last Login
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {users.map((user) => (
-              <tr key={user._id}>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
-                    <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                      <span className="text-primary-600 font-bold">
-                        {user.name.charAt(0).toUpperCase()}
-                      </span>
-                    </div>
-                    <div className="ml-4">
-                      <div className="text-sm font-medium text-gray-900">{user.name}</div>
-                      <div className="text-sm text-gray-500">{user.email}</div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    user.role === 'admin' ? 'bg-purple-100 text-purple-800' :
-                    user.role === 'alumni' ? 'bg-green-100 text-green-800' :
-                    'bg-blue-100 text-blue-800'
-                  }`}>
-                    <div className="flex items-center">
-                      {user.role === 'admin' ? <Shield className="w-3 h-3 mr-1" /> :
-                       user.role === 'alumni' ? <UserCheck className="w-3 h-3 mr-1" /> :
-                       <Users className="w-3 h-3 mr-1" />}
-                      {user.role}
-                    </div>
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                  }`}>
-                    {user.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : 'Never'}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                  <div className="flex items-center space-x-2">
-                    <button className="btn btn-secondary btn-sm">
-                      <Edit className="w-3 h-3 mr-1" />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleToggleActive(user._id, user.isActive)}
-                      className={`btn btn-sm ${
-                        user.isActive ? 'btn-warning' : 'btn-success'
-                      }`}
-                    >
-                      {user.isActive ? 'Deactivate' : 'Activate'}
-                    </button>
-                    {user.role !== 'admin' && (
-                      <button
-                        onClick={() => handleDelete(user._id)}
-                        className="btn btn-error btn-sm"
-                      >
-                        <Trash2 className="w-3 h-3 mr-1" />
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {users.length === 0 && (
-        <div className="text-center py-12">
-          <Users className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No users found</h3>
-          <p className="text-gray-500">Try adjusting your search or filters</p>
-        </div>
+      {loading ? (
+        <SkeletonTable rows={6} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={fetchUsers} />
+      ) : users.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="No users match your query"
+          description="Try clearing your search or status filter."
+        />
+      ) : (
+        <Table columns={columns} rows={users} />
       )}
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete user permanently?"
+        description={`This removes ${deleteTarget?.name} (${deleteTarget?.email}) from the portal.`}
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/25 p-3 text-xs text-red-700 dark:text-red-300">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>This action cannot be undone. Consider suspending access instead if reversible.</span>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" loading={deleting} onClick={confirmDelete}>
+              Delete permanently
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

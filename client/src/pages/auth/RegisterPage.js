@@ -1,371 +1,534 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
 import AuthShell from '../../components/AuthShell';
-import {
-  UserPlus,
-  Eye,
-  EyeOff,
-  Mail,
-  Lock,
-  User,
-  GraduationCap,
-  Briefcase,
-  X,
-} from 'lucide-react';
+import { Button, Card, Input, Modal, Tabs, TagInput, Textarea } from '../../components/ui';
 
+const ROLE_OPTIONS = [
+  { value: 'student', label: 'Student' },
+  { value: 'alumni', label: 'Alumni' },
+];
+
+const STEPS = [
+  { number: 1, title: 'Account' },
+  { number: 2, title: 'Academics' },
+  { number: 3, title: 'Profile & Skills' },
+];
+
+/**
+ * Multi-step member onboarding registration matching the minimalist UI system.
+ * Registers Firebase + backend user via AuthContext.register and immediately
+ * persists optional onboarding profile metadata via AuthContext.updateProfile.
+ */
 const RegisterPage = () => {
-  const { register: registerUser } = useAuth();
+  const { register: registerUser, updateProfile } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const initialRole = searchParams.get('role') === 'alumni' ? 'alumni' : 'student';
+  const [selectedRole, setSelectedRole] = useState(initialRole);
+  const [step, setStep] = useState(1);
+  const [skills, setSkills] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedRole, setSelectedRole] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [policyModal, setPolicyModal] = useState(null);
 
   const {
     register,
     handleSubmit,
+    trigger,
     watch,
-    setValue,
     formState: { errors },
-  } = useForm();
+  } = useForm({
+    mode: 'onBlur',
+    defaultValues: {
+      role: initialRole,
+      graduationYear: selectedRole === 'student' ? '2026' : '2020',
+    },
+  });
 
-  const password = watch('password');
+  const passwordValue = watch('password');
 
-  const onSubmit = async (data) => {
-    setIsLoading(true);
-    const success = await registerUser(data);
-    if (success) {
+  const handleNextStep = async () => {
+    const fieldsByStep = {
+      1: ['firstName', 'lastName', 'email', 'password', 'confirmPassword'],
+      2:
+        selectedRole === 'student'
+          ? ['graduationYear', 'department', 'degree']
+          : ['graduationYear', 'department', 'degree', 'currentCompany', 'currentPosition'],
+    };
+    const valid = await trigger(fieldsByStep[step] || []);
+    if (valid) {
+      setStep((prev) => Math.min(3, prev + 1));
+    }
+  };
+
+  const onSubmit = async (formData) => {
+    setIsSubmitting(true);
+    const basePayload = {
+      firstName: formData.firstName?.trim(),
+      lastName: formData.lastName?.trim(),
+      email: formData.email?.trim(),
+      password: formData.password,
+      role: selectedRole,
+      phone: formData.phone?.trim() || undefined,
+      graduationYear: formData.graduationYear ? Number(formData.graduationYear) : undefined,
+      department: formData.department?.trim(),
+      degree: formData.degree?.trim(),
+      studentId: selectedRole === 'student' ? formData.studentId?.trim() || undefined : undefined,
+      currentCompany:
+        selectedRole === 'alumni' ? formData.currentCompany?.trim() || undefined : undefined,
+      currentPosition:
+        selectedRole === 'alumni' ? formData.currentPosition?.trim() || undefined : undefined,
+      location: selectedRole === 'alumni' ? formData.location?.trim() || undefined : undefined,
+    };
+
+    const ok = await registerUser(basePayload);
+    if (ok) {
+      const onboardingFields = {};
+      if (skills.length > 0) onboardingFields.skills = skills;
+      if (formData.linkedin?.trim()) onboardingFields.linkedin = formData.linkedin.trim();
+      if (formData.portfolio?.trim()) onboardingFields.github = formData.portfolio.trim();
+      if (formData.bio?.trim()) onboardingFields.bio = formData.bio.trim();
+
+      if (Object.keys(onboardingFields).length > 0) {
+        await updateProfile(onboardingFields);
+      }
       navigate('/dashboard');
     }
-    setIsLoading(false);
+    setIsSubmitting(false);
   };
 
   return (
-    <AuthShell activeRole="register" maxWidthClass="max-w-xl">
-      <div className="relative overflow-hidden rounded-[28px] border border-white/75 bg-white/95 p-6 text-slate-900 shadow-[0_24px_60px_-14px_rgba(2,6,23,0.6)] backdrop-blur-2xl sm:p-8">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-600 via-indigo-500 to-emerald-500"
-        />
-
-        <div className="text-center">
-          <div className="flex justify-center">
-            <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 ring-1 ring-primary-200">
-              <UserPlus className="h-8 w-8" />
-            </div>
-          </div>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Create Account
+    <AuthShell maxWidthClass="max-w-xl">
+      <Card padding="p-6 sm:p-8">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            New Member Registration
+          </p>
+          <h1 className="mt-1.5 font-display text-2xl font-medium tracking-tight text-zinc-900 dark:text-zinc-100">
+            Create your SPU portal account
           </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Join the Sardar Patel University alumni networking community
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Complete the steps below to join students and alumni across Sardar Patel University.
           </p>
         </div>
 
-        <form className="mt-7 space-y-5" onSubmit={handleSubmit(onSubmit)}>
-          {/* Role Selection */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-2">
-              I am registering as a
-            </label>
-            <div className="grid grid-cols-2 gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedRole('student');
-                  setValue('role', 'student', { shouldValidate: true });
-                }}
-                className={`group rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  selectedRole === 'student'
-                    ? 'border-blue-600 bg-blue-50/80 shadow-sm'
-                    : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                    <GraduationCap className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <span className="block text-sm font-bold text-slate-900">Student</span>
-                    <span className="block text-xs text-slate-500">Current learner</span>
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedRole('alumni');
-                  setValue('role', 'alumni', { shouldValidate: true });
-                }}
-                className={`group rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  selectedRole === 'alumni'
-                    ? 'border-emerald-600 bg-emerald-50/80 shadow-sm'
-                    : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                    <Briefcase className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <span className="block text-sm font-bold text-slate-900">Alumni</span>
-                    <span className="block text-xs text-slate-500">Graduate / Mentor</span>
+        {/* Step Progress Indicator */}
+        <div className="mt-6 border-b border-zinc-200 dark:border-zinc-800 pb-5">
+          <div className="grid grid-cols-3 gap-2">
+            {STEPS.map((item) => {
+              const isCompleted = step > item.number;
+              const isCurrent = step === item.number;
+              return (
+                <div key={item.number} className="space-y-1.5">
+                  <div
+                    className={`h-1 w-full rounded-full transition-colors ${
+                      isCompleted || isCurrent
+                        ? 'bg-accent-600 dark:bg-accent-500'
+                        : 'bg-zinc-200 dark:bg-zinc-800'
+                    }`}
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold ${
+                        isCompleted
+                          ? 'bg-accent-600 text-white'
+                          : isCurrent
+                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+                      }`}
+                    >
+                      {isCompleted ? <Check className="h-2.5 w-2.5" strokeWidth={2.5} /> : item.number}
+                    </span>
+                    <span
+                      className={`text-xs font-medium ${
+                        isCurrent || isCompleted
+                          ? 'text-zinc-900 dark:text-zinc-100'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      {item.title}
+                    </span>
                   </div>
                 </div>
-              </button>
-            </div>
-            <input
-              {...register('role', { required: 'Please select a role' })}
-              type="hidden"
-              value={selectedRole}
-            />
-            {errors.role && (
-              <p className="mt-1.5 text-xs font-medium text-error-600">{errors.role.message}</p>
-            )}
-          </div>
-
-          {/* Name */}
-          <div>
-            <label htmlFor="reg-name" className="block text-sm font-semibold text-slate-700 mb-1.5">
-              Full Name
-            </label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-                <User className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                id="reg-name"
-                {...register('name', {
-                  required: 'Name is required',
-                  minLength: {
-                    value: 2,
-                    message: 'Name must be at least 2 characters',
-                  },
-                })}
-                type="text"
-                autoComplete="name"
-                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 pl-10 text-sm text-slate-900 shadow-sm transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                placeholder="Enter your full name"
-                disabled={isLoading}
-              />
-            </div>
-            {errors.name && (
-              <p className="mt-1 text-xs font-medium text-error-600">{errors.name.message}</p>
-            )}
-          </div>
-
-          {/* Email */}
-          <div>
-            <label htmlFor="reg-email" className="block text-sm font-semibold text-slate-700 mb-1.5">
-              Email Address
-            </label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-                <Mail className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                id="reg-email"
-                {...register('email', {
-                  required: 'Email is required',
-                  pattern: {
-                    value: /^\S+@\S+$/i,
-                    message: 'Invalid email address',
-                  },
-                })}
-                type="email"
-                autoComplete="email"
-                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 pl-10 text-sm text-slate-900 shadow-sm transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                placeholder="your.email@university.edu"
-                disabled={isLoading}
-              />
-            </div>
-            {errors.email && (
-              <p className="mt-1 text-xs font-medium text-error-600">{errors.email.message}</p>
-            )}
-          </div>
-
-          {/* Password & Confirm Password */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="reg-password" className="block text-sm font-semibold text-slate-700 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-                  <Lock className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  id="reg-password"
-                  {...register('password', {
-                    required: 'Password is required',
-                    minLength: {
-                      value: 6,
-                      message: 'Password must be at least 6 characters',
-                    },
-                  })}
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 pl-10 pr-10 text-sm text-slate-900 shadow-sm transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  placeholder="Min. 6 characters"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {errors.password && (
-                <p className="mt-1 text-xs font-medium text-error-600">{errors.password.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reg-confirm" className="block text-sm font-semibold text-slate-700 mb-1.5">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-                  <Lock className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  id="reg-confirm"
-                  {...register('confirmPassword', {
-                    required: 'Please confirm your password',
-                    validate: (value) => value === password || 'Passwords do not match',
-                  })}
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 pl-10 pr-10 text-sm text-slate-900 shadow-sm transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  placeholder="Repeat password"
-                  disabled={isLoading}
-                />
-                <button
-                  type="button"
-                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                >
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {errors.confirmPassword && (
-                <p className="mt-1 text-xs font-medium text-error-600">
-                  {errors.confirmPassword.message}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Terms */}
-          <div>
-            <div className="flex items-start gap-2.5">
-              <input
-                id="terms"
-                {...register('terms', {
-                  required: 'You must accept the terms and conditions',
-                })}
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-                disabled={isLoading}
-              />
-              <label htmlFor="terms" className="text-xs leading-5 text-slate-700 sm:text-sm">
-                I agree to the{' '}
-                <button
-                  type="button"
-                  onClick={() => setPolicyModal('terms')}
-                  className="font-semibold text-primary-600 hover:underline"
-                >
-                  Terms and Conditions
-                </button>{' '}
-                and{' '}
-                <button
-                  type="button"
-                  onClick={() => setPolicyModal('privacy')}
-                  className="font-semibold text-primary-600 hover:underline"
-                >
-                  Privacy Policy
-                </button>
-              </label>
-            </div>
-            {errors.terms && (
-              <p className="mt-1 text-xs font-medium text-error-600">{errors.terms.message}</p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading || !selectedRole}
-            className="flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-primary-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-primary-600/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-primary-700 hover:to-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
-          >
-            {isLoading ? (
-              <>
-                <LoadingSpinner size="small" className="mr-2" />
-                Creating account...
-              </>
-            ) : (
-              'Create Account'
-            )}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-primary-600 hover:underline">
-            Sign in here
-          </Link>
-        </p>
-      </div>
-
-      {policyModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setPolicyModal(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-6 text-slate-100 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="text-base font-bold text-white">
-                {policyModal === 'terms' ? 'Terms and Conditions' : 'Privacy Policy'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPolicyModal(null)}
-                aria-label="Close policy dialog"
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-4 text-sm leading-6 text-slate-300">
-              {policyModal === 'terms'
-                ? 'By creating an Alumni Connect account, you agree to share accurate academic details, uphold respectful communication with students and alumni, and use job, MOU, and event resources strictly for educational and professional networking.'
-                : 'Your profile, academic details, and messages are used exclusively within the Sardar Patel University Alumni Portal for networking, mentorship, and career opportunities. Only authenticated portal members can view directory listings.'}
-            </p>
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setPolicyModal(null)}
-                className="rounded-xl bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25"
-              >
-                Close
-              </button>
-            </div>
+              );
+            })}
           </div>
         </div>
-      )}
+
+        <form className="mt-6 space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
+          {/* Step 1: Account & Role */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <div>
+                <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Registering as
+                </span>
+                <Tabs
+                  items={ROLE_OPTIONS}
+                  value={selectedRole}
+                  onChange={setSelectedRole}
+                  variant="segmented"
+                  className="w-full"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="reg-firstName"
+                  label="First name"
+                  required
+                  placeholder="Aarav"
+                  error={errors.firstName?.message}
+                  {...register('firstName', {
+                    required: 'First name is required',
+                    minLength: { value: 2, message: 'At least 2 characters' },
+                  })}
+                />
+                <Input
+                  id="reg-lastName"
+                  label="Last name"
+                  required
+                  placeholder="Patel"
+                  error={errors.lastName?.message}
+                  {...register('lastName', {
+                    required: 'Last name is required',
+                    minLength: { value: 2, message: 'At least 2 characters' },
+                  })}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="reg-email"
+                  type="email"
+                  label="Email address"
+                  required
+                  placeholder="aarav@spuvvn.edu"
+                  error={errors.email?.message}
+                  {...register('email', {
+                    required: 'Email address is required',
+                    pattern: {
+                      value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                      message: 'Enter a valid email address',
+                    },
+                  })}
+                />
+                <Input
+                  id="reg-phone"
+                  type="tel"
+                  label="Phone (optional)"
+                  placeholder="+91 98765 43210"
+                  error={errors.phone?.message}
+                  {...register('phone')}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="reg-password"
+                    className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="reg-password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Minimum 6 characters"
+                      className={`input pr-10 ${errors.password ? 'input-error' : ''}`}
+                      {...register('password', {
+                        required: 'Password is required',
+                        minLength: {
+                          value: 6,
+                          message: 'Minimum 6 characters required',
+                        },
+                      })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                      ) : (
+                        <Eye className="h-4 w-4" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </div>
+                  {errors.password && (
+                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                      {errors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-confirmPassword"
+                    className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Confirm password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="reg-confirmPassword"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Re-enter password"
+                      className={`input pr-10 ${errors.confirmPassword ? 'input-error' : ''}`}
+                      {...register('confirmPassword', {
+                        required: 'Confirm your password',
+                        validate: (val) =>
+                          val === passwordValue || 'Passwords do not match',
+                      })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                      ) : (
+                        <Eye className="h-4 w-4" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </div>
+                  {errors.confirmPassword && (
+                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                      {errors.confirmPassword.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 2: Academic & Career Profile */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="reg-graduationYear"
+                  type="number"
+                  label={selectedRole === 'student' ? 'Expected graduation year' : 'Batch / graduation year'}
+                  required
+                  placeholder="2025"
+                  error={errors.graduationYear?.message}
+                  {...register('graduationYear', {
+                    required: 'Batch year is required',
+                    min: { value: 1960, message: 'Enter year >= 1960' },
+                    max: { value: 2035, message: 'Enter year <= 2035' },
+                  })}
+                />
+                <Input
+                  id="reg-department"
+                  label="School / Department"
+                  required
+                  placeholder="Computer Science & Engineering"
+                  error={errors.department?.message}
+                  {...register('department', {
+                    required: 'Department is required',
+                  })}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="reg-degree"
+                  label="Branch / Degree"
+                  required
+                  placeholder="B.Tech / M.Sc / MCA"
+                  error={errors.degree?.message}
+                  {...register('degree', {
+                    required: 'Degree or branch is required',
+                  })}
+                />
+                {selectedRole === 'student' ? (
+                  <Input
+                    id="reg-studentId"
+                    label="University ID / Enrollment (optional)"
+                    placeholder="SPU-2023-0412"
+                    {...register('studentId')}
+                  />
+                ) : (
+                  <Input
+                    id="reg-location"
+                    label="Current city / location"
+                    placeholder="Bengaluru, India"
+                    {...register('location')}
+                  />
+                )}
+              </div>
+
+              {selectedRole === 'alumni' && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    id="reg-currentCompany"
+                    label="Current company / organization"
+                    required
+                    placeholder="Infosys / TCS / Independent"
+                    error={errors.currentCompany?.message}
+                    {...register('currentCompany', {
+                      required: 'Current organization is required for alumni',
+                    })}
+                  />
+                  <Input
+                    id="reg-currentPosition"
+                    label="Current role / title"
+                    required
+                    placeholder="Senior Software Engineer"
+                    error={errors.currentPosition?.message}
+                    {...register('currentPosition', {
+                      required: 'Current title is required for alumni',
+                    })}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Step 3: Skills, Links, Terms */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <TagInput
+                label="Skills & interests"
+                tags={skills}
+                onChange={setSkills}
+                placeholder="Type a skill (e.g. React, Python, VLSI) and press Enter"
+                hint="Add up to 12 skills so mentors or recruiters can discover your profile."
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="reg-linkedin"
+                  type="url"
+                  label="LinkedIn URL (optional)"
+                  placeholder="https://linkedin.com/in/username"
+                  {...register('linkedin')}
+                />
+                <Input
+                  id="reg-portfolio"
+                  type="url"
+                  label="Portfolio or GitHub URL (optional)"
+                  placeholder="https://github.com/username"
+                  {...register('portfolio')}
+                />
+              </div>
+
+              <Textarea
+                id="reg-bio"
+                label="Short bio (optional)"
+                rows={3}
+                placeholder={
+                  selectedRole === 'student'
+                    ? 'Share your academic focus and mentorship goals...'
+                    : 'Share your domain expertise and how you can help students...'
+                }
+                {...register('bio')}
+              />
+
+              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5">
+                <label className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-accent-600 focus:ring-accent-600"
+                    {...register('terms', {
+                      required: 'Please accept the Terms and Privacy Policy to continue',
+                    })}
+                  />
+                  <span>
+                    I confirm my details are accurate and agree to the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('terms')}
+                      className="font-medium text-accent-600 dark:text-accent-500 hover:underline"
+                    >
+                      Terms of Use
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('privacy')}
+                      className="font-medium text-accent-600 dark:text-accent-500 hover:underline"
+                    >
+                      Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+                {errors.terms && (
+                  <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+                    {errors.terms.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Wizard Navigation Buttons */}
+          <div className="flex items-center justify-between gap-3 border-t border-zinc-200 dark:border-zinc-800 pt-5">
+            {step > 1 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                leftIcon={<ArrowLeft className="h-4 w-4" strokeWidth={1.75} />}
+                onClick={() => setStep((prev) => Math.max(1, prev - 1))}
+              >
+                Back
+              </Button>
+            ) : (
+              <Link
+                to="/login"
+                className="text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                Already registered? Sign in
+              </Link>
+            )}
+
+            {step < 3 ? (
+              <Button
+                type="button"
+                variant="primary"
+                rightIcon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}
+                onClick={handleNextStep}
+              >
+                Continue
+              </Button>
+            ) : (
+              <Button type="submit" variant="primary" loading={isSubmitting}>
+                Complete Registration
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+
+      <Modal
+        isOpen={Boolean(policyModal)}
+        onClose={() => setPolicyModal(null)}
+        title={policyModal === 'terms' ? 'Terms of Use' : 'Privacy Policy'}
+        size="sm"
+      >
+        <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+          {policyModal === 'terms'
+            ? 'By registering on Sardar Patel University Alumni Connect, you agree to provide accurate academic details, maintain respectful communication with students and alumni, and use job, MOU, and mentorship resources solely for educational and career advancement.'
+            : 'Your academic record, skills, and career links are shared exclusively within authenticated members of SPU Alumni Connect to support mentorship, referrals, and campus initiatives.'}
+        </p>
+        <div className="mt-5 flex justify-end">
+          <Button variant="primary" size="sm" onClick={() => setPolicyModal(null)}>
+            Close
+          </Button>
+        </div>
+      </Modal>
     </AuthShell>
   );
 };

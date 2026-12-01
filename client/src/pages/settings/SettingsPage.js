@@ -1,29 +1,12 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
+import { Bell, Eye, EyeOff, Lock, LogOut, Moon, Save, Settings, Sun } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import {
-  Settings,
-  Bell,
-  Lock,
-  Eye,
-  EyeOff,
-  Save,
-  LogOut,
-  Sun,
-  Moon,
-} from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Badge, Button, Card, Tabs } from '../../components/ui';
 
 const PREFS_STORAGE_KEY = 'spu_notification_prefs';
-
-const DEFAULT_PREFS = {
-  email: true,
-  jobs: true,
-  events: true,
-  messages: true,
-};
+const DEFAULT_PREFS = { email: true, jobs: true, events: true, messages: true };
 
 const SettingsPage = () => {
   const { user, logout, changePassword } = useAuth();
@@ -38,6 +21,7 @@ const SettingsPage = () => {
     newPassword: '',
     confirmPassword: '',
   });
+
   const [prefs, setPrefs] = useState(() => {
     try {
       const saved = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -51,7 +35,7 @@ const SettingsPage = () => {
     try {
       localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
     } catch {
-      // Ignore storage quota errors
+      // Ignore quota errors
     }
   }, [prefs]);
 
@@ -66,7 +50,6 @@ const SettingsPage = () => {
   const handlePasswordChange = useCallback(
     async (e) => {
       e.preventDefault();
-
       if (passwordForm.newPassword !== passwordForm.confirmPassword) {
         toast.error('New passwords do not match');
         return;
@@ -75,16 +58,11 @@ const SettingsPage = () => {
         toast.error('New password must be at least 6 characters');
         return;
       }
-
       setLoading(true);
       try {
         const ok = await changePassword(passwordForm.currentPassword, passwordForm.newPassword);
         if (ok) {
-          setPasswordForm({
-            currentPassword: '',
-            newPassword: '',
-            confirmPassword: '',
-          });
+          setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
         }
       } finally {
         setLoading(false);
@@ -93,291 +71,201 @@ const SettingsPage = () => {
     [changePassword, passwordForm]
   );
 
-  if (!user) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
-
-  const tabs = [
-    { id: 'general', label: 'General Settings', icon: Settings },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'security', label: 'Security', icon: Lock },
-  ];
-
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Settings</h1>
-        <p className="page-description">Manage your account settings, appearance, and security</p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Settings Navigation */}
-        <div className="lg:col-span-1">
-          <div className="card p-3">
-            <nav className="space-y-1" aria-label="Settings sections">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300'
-                        : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Preferences
+          </p>
+          <h1 className="mt-1 page-title">Settings</h1>
+          <p className="page-description">
+            Manage appearance, alert preferences, and account security.
+          </p>
         </div>
 
-        {/* Settings Content */}
-        <div className="lg:col-span-2 space-y-6">
-          {activeTab === 'general' && (
-            <>
-              <div className="card">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
-                  Account Information
-                </h2>
-                <div className="divide-y divide-slate-200 dark:divide-slate-700">
-                  <div className="flex justify-between items-center py-3.5">
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-white">Name</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{user.name}</p>
-                    </div>
-                    <Link to="/profile" className="btn btn-secondary btn-sm">
-                      Edit in Profile
-                    </Link>
-                  </div>
-                  <div className="flex justify-between items-center py-3.5">
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-white">Email</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
-                    </div>
-                    <span className="badge badge-secondary">Verified</span>
-                  </div>
-                  <div className="flex justify-between items-center py-3.5">
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-white">Role</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{user.role}</p>
-                    </div>
-                    <span className="badge badge-primary capitalize">{user.role}</span>
-                  </div>
-                  <div className="flex justify-between items-center py-3.5">
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-white">Account Status</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">Active portal member</p>
-                    </div>
-                    <span className="badge badge-success">Active</span>
-                  </div>
-                </div>
-              </div>
+        <Tabs
+          items={[
+            { value: 'general', label: 'General', icon: Settings },
+            { value: 'notifications', label: 'Notifications', icon: Bell },
+            { value: 'security', label: 'Security', icon: Lock },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+          variant="segmented"
+        />
+      </div>
 
-              <div className="card">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">Appearance</h2>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      Switch between Light and Dark theme across the portal
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className="btn btn-secondary inline-flex items-center gap-2"
-                  >
-                    {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
-                    <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
-                  </button>
-                </div>
+      {activeTab === 'general' && (
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Workspace Preferences
+          </h2>
+          <div className="mt-5 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="flex items-center justify-between gap-4 py-4 first:pt-0">
+              <div>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Theme</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Switch between light and dark appearance. Currently {isDark ? 'Dark' : 'Light'}.
+                </p>
               </div>
-            </>
-          )}
-
-          {activeTab === 'notifications' && (
-            <div className="card">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
-                Notification Preferences
-              </h2>
-              <div className="space-y-4">
-                {[
-                  {
-                    key: 'email',
-                    title: 'Email Notifications',
-                    desc: 'Receive email updates about your account',
-                  },
-                  {
-                    key: 'jobs',
-                    title: 'Job Notifications',
-                    desc: 'Get notified about new job opportunities',
-                  },
-                  {
-                    key: 'events',
-                    title: 'Event Notifications',
-                    desc: 'Receive updates about upcoming campus & alumni events',
-                  },
-                  {
-                    key: 'messages',
-                    title: 'Direct Messages',
-                    desc: 'Show alerts for incoming mentorship & network messages',
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.key}
-                    className="flex items-center justify-between py-2 border-b last:border-b-0 border-slate-100 dark:border-slate-700/70"
-                  >
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-white">{item.title}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{item.desc}</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="sr-only peer"
-                        checked={Boolean(prefs[item.key])}
-                        onChange={() => togglePref(item.key, item.title)}
-                      />
-                      <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600" />
-                    </label>
-                  </div>
-                ))}
-              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                onClick={toggleTheme}
+              >
+                {isDark ? 'Switch to Light' : 'Switch to Dark'}
+              </Button>
             </div>
-          )}
 
-          {activeTab === 'security' && (
-            <>
-              <div className="card">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
-                  Change Password
-                </h2>
-                <form onSubmit={handlePasswordChange} className="space-y-4">
-                  <div>
-                    <label className="form-label">Current Password</label>
-                    <div className="relative">
-                      <input
-                        type={showCurrentPassword ? 'text' : 'password'}
-                        className="input pr-10"
-                        value={passwordForm.currentPassword}
-                        onChange={(e) =>
-                          setPasswordForm({ ...passwordForm, currentPassword: e.target.value })
-                        }
-                        placeholder="Enter current password"
-                        required
-                      />
-                      <button
-                        type="button"
-                        aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
-                        onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                      >
-                        {showCurrentPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="form-label">New Password</label>
-                    <div className="relative">
-                      <input
-                        type={showNewPassword ? 'text' : 'password'}
-                        className="input pr-10"
-                        value={passwordForm.newPassword}
-                        onChange={(e) =>
-                          setPasswordForm({ ...passwordForm, newPassword: e.target.value })
-                        }
-                        placeholder="Enter new password"
-                        minLength="6"
-                        required
-                      />
-                      <button
-                        type="button"
-                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
-                        onClick={() => setShowNewPassword(!showNewPassword)}
-                      >
-                        {showNewPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="form-label">Confirm New Password</label>
-                    <div className="relative">
-                      <input
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        className="input pr-10"
-                        value={passwordForm.confirmPassword}
-                        onChange={(e) =>
-                          setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
-                        }
-                        placeholder="Confirm new password"
-                        minLength="6"
-                        required
-                      />
-                      <button
-                        type="button"
-                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      >
-                        {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end">
-                    <button type="submit" disabled={loading} className="btn btn-primary inline-flex items-center">
-                      {loading ? (
-                        <>
-                          <LoadingSpinner size="small" className="mr-2" />
-                          Updating...
-                        </>
-                      ) : (
-                        <>
-                          <Save className="w-4 h-4 mr-2" />
-                          Update Password
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
+            <div className="flex items-center justify-between gap-4 py-4">
+              <div>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Signed-in Account
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {user?.email} · Role: <span className="capitalize">{user?.role}</span>
+                </p>
               </div>
+              <Badge variant="neutral" className="capitalize">
+                {user?.role}
+              </Badge>
+            </div>
 
-              <div className="card border-red-200 dark:border-red-900/60">
-                <h2 className="text-lg font-bold text-red-700 dark:text-red-400 mb-3">Session</h2>
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-white">Logout</p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      Sign out of your account on this device
-                    </p>
-                  </div>
+            <div className="flex items-center justify-between gap-4 pt-4">
+              <div>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Session</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Sign out of your account on this browser.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<LogOut className="h-3.5 w-3.5" />}
+                onClick={logout}
+              >
+                Sign out
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {activeTab === 'notifications' && (
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Alert Preferences
+          </h2>
+          <div className="mt-5 divide-y divide-zinc-200 dark:divide-zinc-800">
+            {[
+              { key: 'email', label: 'Email Digests', desc: 'Portal activity summaries and digests' },
+              { key: 'jobs', label: 'Job Alerts', desc: 'New opportunities matching your profile' },
+              { key: 'events', label: 'Event Updates', desc: 'Upcoming seminars, reunions, and RSVP reminders' },
+              { key: 'messages', label: 'Direct Messages', desc: 'Mentorship replies and 1-on-1 messages' },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {item.label}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{item.desc}</p>
+                </div>
+                <Button
+                  variant={prefs[item.key] ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => togglePref(item.key, item.label)}
+                >
+                  {prefs[item.key] ? 'Enabled' : 'Paused'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {activeTab === 'security' && (
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Change Password
+          </h2>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Update the password associated with your Firebase portal account.
+          </p>
+
+          <form onSubmit={handlePasswordChange} className="mt-5 max-w-md space-y-4">
+            {[
+              {
+                id: 'cur-pw',
+                label: 'Current password',
+                key: 'currentPassword',
+                show: showCurrentPassword,
+                setShow: setShowCurrentPassword,
+              },
+              {
+                id: 'new-pw',
+                label: 'New password',
+                key: 'newPassword',
+                show: showNewPassword,
+                setShow: setShowNewPassword,
+              },
+              {
+                id: 'confirm-pw',
+                label: 'Confirm new password',
+                key: 'confirmPassword',
+                show: showConfirmPassword,
+                setShow: setShowConfirmPassword,
+              },
+            ].map((field) => (
+              <div key={field.id}>
+                <label
+                  htmlFor={field.id}
+                  className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  {field.label}
+                </label>
+                <div className="relative">
+                  <input
+                    id={field.id}
+                    type={field.show ? 'text' : 'password'}
+                    required
+                    value={passwordForm[field.key]}
+                    onChange={(e) =>
+                      setPasswordForm((p) => ({ ...p, [field.key]: e.target.value }))
+                    }
+                    className="input pr-10"
+                  />
                   <button
                     type="button"
-                    onClick={logout}
-                    className="btn btn-error inline-flex items-center shrink-0"
+                    onClick={() => field.setShow((v) => !v)}
+                    aria-label={field.show ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
                   >
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Logout
+                    {field.show ? (
+                      <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                    ) : (
+                      <Eye className="h-4 w-4" strokeWidth={1.75} />
+                    )}
                   </button>
                 </div>
               </div>
-            </>
-          )}
-        </div>
-      </div>
+            ))}
+
+            <Button
+              type="submit"
+              variant="primary"
+              loading={loading}
+              leftIcon={<Save className="h-3.5 w-3.5" />}
+            >
+              Update password
+            </Button>
+          </form>
+        </Card>
+      )}
     </div>
   );
 };

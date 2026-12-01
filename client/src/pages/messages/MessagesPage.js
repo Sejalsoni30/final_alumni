@@ -1,192 +1,343 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { MessageSquare, Search, Clock, User, Send, Eye } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { CheckCheck, MessageSquare, Plus } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { workspaceService } from '../../services/workspaceService';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  SearchFilterBar,
+  Select,
+  SkeletonCard,
+  Tabs,
+  Textarea,
+} from '../../components/ui';
 
 const MessagesPage = () => {
-  const { api } = useAuth();
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filter, setFilter] = useState({
-    type: 'received',
-    isRead: ''
-  });
+  const { api, user } = useAuth();
+  const navigate = useNavigate();
 
-  const fetchMessages = useCallback(async () => {
+  const [messages, setMessages] = useState([]);
+  const [connections, setConnections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filter, setFilter] = useState({ type: 'received', isRead: '' });
+
+  // Compose modal
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeForm, setComposeForm] = useState({
+    recipient: '',
+    subject: '',
+    content: '',
+  });
+  const [sending, setSending] = useState(false);
+
+  const loadInbox = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      const params = new URLSearchParams({ type: filter.type });
-      if (searchTerm) params.append('search', searchTerm);
+      const params = new URLSearchParams({ type: filter.type, limit: '30' });
+      if (searchTerm.trim()) params.append('search', searchTerm.trim());
       if (filter.isRead !== '') params.append('isRead', filter.isRead);
-      const response = await api.get(`/messages?${params.toString()}&limit=20`);
-      setMessages(response.data.messages);
-    } catch (error) {
-      toast.error('Failed to fetch messages');
+
+      const [msgRes, connList] = await Promise.all([
+        api.get(`/messages?${params.toString()}`),
+        workspaceService.fetchConnections().catch(() => []),
+      ]);
+      setMessages(msgRes.data?.messages || []);
+      setConnections(connList.filter((c) => c.status === 'accepted'));
+    } catch (err) {
+      console.error('Failed to load messages:', err);
+      setError('Unable to load your messages.');
     } finally {
       setLoading(false);
     }
-  }, [api, filter, searchTerm]);
+  }, [api, filter.isRead, filter.type, searchTerm]);
 
   useEffect(() => {
-    fetchMessages();
-  }, [fetchMessages]);
+    loadInbox();
+  }, [loadInbox]);
 
-  const markAsRead = useCallback(async (messageId) => {
+  const markAsRead = async (messageId) => {
     try {
       await api.put(`/messages/${messageId}/read`);
-      setMessages((prevMessages) =>
-        prevMessages.map((msg) =>
-          msg._id === messageId ? { ...msg, isRead: true } : msg
-        )
+      setMessages((prev) =>
+        prev.map((m) => (m._id === messageId ? { ...m, isRead: true } : m))
       );
       toast.success('Marked as read');
-    } catch (error) {
-      toast.error('Failed to mark as read');
+    } catch {
+      toast.error('Failed to update message status');
     }
-  }, [api]);
+  };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  const handleMarkAllRead = async () => {
+    try {
+      await api.put('/messages/read-all');
+      setMessages((prev) => prev.map((m) => ({ ...m, isRead: true })));
+      toast.success('All messages marked as read');
+    } catch {
+      toast.error('Failed to mark all as read');
+    }
+  };
+
+  const handleSendCompose = async (e) => {
+    e.preventDefault();
+    if (!composeForm.recipient || !composeForm.subject.trim() || !composeForm.content.trim()) {
+      toast.error('Please fill in recipient, subject, and message');
+      return;
+    }
+    setSending(true);
+    try {
+      await api.post('/messages', {
+        recipient: composeForm.recipient,
+        subject: composeForm.subject.trim(),
+        content: composeForm.content.trim(),
+      });
+      toast.success('Message sent');
+      setComposeOpen(false);
+      setComposeForm({ recipient: '', subject: '', content: '' });
+      loadInbox();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to send message');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Connected partner list for starting 1-on-1 chat directly
+  const connectedPartners = connections
+    .map((c) => {
+      const reqId = String(c.requester?._id || c.requester);
+      return reqId === String(user?._id) ? c.recipient : c.requester;
+    })
+    .filter((p) => p && p._id);
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Messages</h1>
-        <p className="page-description">Communicate with alumni and students</p>
-      </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Conversations
+          </p>
+          <h1 className="mt-1 page-title">Messages</h1>
+          <p className="page-description">
+            1-on-1 mentorship threads and career discussions across the SPU network.
+          </p>
+        </div>
 
-      {/* Search and Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search messages by subject or content..."
-                className="input pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-          <select
-            className="input"
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs
+            items={[
+              { value: 'received', label: 'Inbox' },
+              { value: 'sent', label: 'Sent' },
+            ]}
             value={filter.type}
-            onChange={(e) => setFilter({...filter, type: e.target.value})}
+            onChange={(type) => setFilter((p) => ({ ...p, type }))}
+            variant="segmented"
+          />
+          {filter.type === 'received' && messages.some((m) => !m.isRead) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<CheckCheck className="h-3.5 w-3.5" />}
+              onClick={handleMarkAllRead}
+            >
+              Mark all read
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="h-3.5 w-3.5" />}
+            onClick={() => setComposeOpen(true)}
           >
-            <option value="received">Received</option>
-            <option value="sent">Sent</option>
-          </select>
-          <select
-            className="input"
-            value={filter.isRead}
-            onChange={(e) => setFilter({...filter, isRead: e.target.value})}
-          >
-            <option value="">All Messages</option>
-            <option value="false">Unread</option>
-            <option value="true">Read</option>
-          </select>
+            New Message
+          </Button>
         </div>
       </div>
 
-      {/* Compose Button */}
-      <div className="flex justify-end">
-        <Link to="/messages/new" className="btn btn-primary btn-sm">
-          <Send className="w-4 h-4 mr-2" />
-          Compose Message
-        </Link>
-      </div>
+      {/* Connected Mentors Quick Chat Row */}
+      {connectedPartners.length > 0 && (
+        <Card padding="p-4">
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Active 1-on-1 connections
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {connectedPartners.map((partner) => (
+              <button
+                key={partner._id}
+                type="button"
+                onClick={() => navigate(`/messages/conversation/${partner._id}`)}
+                className="inline-flex items-center gap-2 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:border-accent-500 transition-colors"
+              >
+                <Avatar src={partner.profile?.avatar} name={partner.name} size="xs" />
+                <span>{partner.name}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
 
-      {/* Messages List */}
-      <div className="space-y-4">
-        {messages.map((message) => (
-          <div key={message._id} className="card hover:shadow-lg transition-shadow">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <Link to={`/messages/${message._id}`}>
-                  <div className="flex items-center space-x-2 mb-2">
-                    {!message.isRead && (
-                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    )}
-                    <h3 className="text-lg font-medium text-gray-900 hover:text-primary-600">
-                      {message.subject}
-                    </h3>
-                  </div>
-                </Link>
-                <p className="text-gray-600 mb-3 line-clamp-2">{message.content}</p>
-                
-                <div className="flex flex-wrap gap-4 mb-3">
-                  <span className="flex items-center text-sm text-gray-500">
-                    <User className="w-4 h-4 mr-1" />
-                    {filter.type === 'received' ? `From: ${message.sender.name}` : `To: ${message.recipient.name}`}
-                  </span>
-                  <span className="flex items-center text-sm text-gray-500">
-                    <Clock className="w-4 h-4 mr-1" />
-                    {new Date(message.createdAt).toLocaleDateString()}
-                  </span>
-                  <span className={`badge ${
-                    message.priority === 'low' ? 'badge-secondary' :
-                    message.priority === 'medium' ? 'badge-primary' :
-                    message.priority === 'high' ? 'badge-warning' :
-                    'badge-secondary'
-                  }`}>
-                    {message.priority}
-                  </span>
-                </div>
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search conversations by subject or message content..."
+        hasActiveFilters={Boolean(searchTerm || filter.isRead !== '')}
+        onClear={() => {
+          setSearchTerm('');
+          setFilter((p) => ({ ...p, isRead: '' }));
+        }}
+        filters={
+          <Select
+            aria-label="Filter by read status"
+            value={filter.isRead}
+            onChange={(e) => setFilter((p) => ({ ...p, isRead: e.target.value }))}
+            className="sm:w-36"
+          >
+            <option value="">All status</option>
+            <option value="false">Unread</option>
+            <option value="true">Read</option>
+          </Select>
+        }
+      />
 
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-4">
-                    {message.replyTo && (
-                      <span className="text-xs text-gray-500">Reply to: {message.replyTo.subject}</span>
-                    )}
-                  </div>
-                  <div className="flex space-x-2">
-                    {!message.isRead && filter.type === 'received' && (
-                      <button
-                        onClick={() => markAsRead(message._id)}
-                        className="btn btn-secondary btn-sm"
+      {loading ? (
+        <div className="space-y-3">
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadInbox} />
+      ) : messages.length === 0 ? (
+        <EmptyState
+          icon={MessageSquare}
+          title="No messages yet"
+          description="Connect with an alumni mentor or student to start a 1-on-1 conversation."
+          action={
+            connectedPartners.length > 0 && (
+              <Button variant="primary" size="sm" onClick={() => setComposeOpen(true)}>
+                Start a conversation
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <Card padding="p-0" className="overflow-hidden">
+          <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            {messages.map((msg) => {
+              const peer = filter.type === 'received' ? msg.sender : msg.recipient;
+              return (
+                <div
+                  key={msg._id}
+                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between hover:bg-zinc-50/70 dark:hover:bg-zinc-900/60 transition-colors"
+                >
+                  <Link
+                    to={peer?._id ? `/messages/conversation/${peer._id}` : `/messages/${msg._id}`}
+                    className="flex items-start gap-3 min-w-0 flex-1"
+                  >
+                    <Avatar src={peer?.profile?.avatar} name={peer?.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                          {peer?.name || 'Portal Member'}
+                        </span>
+                        {filter.type === 'received' && !msg.isRead && (
+                          <Badge variant="accent">Unread</Badge>
+                        )}
+                        <span className="text-[11px] text-zinc-400">
+                          {new Date(msg.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                        {msg.subject}
+                      </p>
+                      <p className="line-clamp-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        {msg.content}
+                      </p>
+                    </div>
+                  </Link>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {filter.type === 'received' && !msg.isRead && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => markAsRead(msg._id)}
                       >
-                        <Eye className="w-3 h-3 mr-1" />
-                        Mark as Read
-                      </button>
+                        Mark read
+                      </Button>
                     )}
-                    <Link
-                      to={`/messages/${message._id}`}
-                      className="btn btn-primary btn-sm"
-                    >
-                      <Eye className="w-3 h-3 mr-1" />
-                      View
+                    <Link to={`/messages/${msg._id}`}>
+                      <Button variant="secondary" size="sm">
+                        Open thread
+                      </Button>
                     </Link>
                   </div>
                 </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
-
-      {messages.length === 0 && (
-        <div className="text-center py-12">
-          <MessageSquare className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No messages found</h3>
-          <p className="text-gray-500 mb-4">
-            {filter.type === 'sent' ? 'You haven\'t sent any messages yet' : 'No messages in your inbox'}
-          </p>
-          <Link to="/messages/new" className="btn btn-primary">
-            <Send className="w-4 h-4 mr-2" />
-            Compose Message
-          </Link>
-        </div>
+        </Card>
       )}
+
+      {/* Compose Message Modal */}
+      <Modal
+        isOpen={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        title="New Message"
+        description="Send a direct message to one of your accepted mentorship connections."
+        size="md"
+      >
+        <form onSubmit={handleSendCompose} className="space-y-4">
+          <Select
+            label="Recipient"
+            required
+            value={composeForm.recipient}
+            onChange={(e) => setComposeForm((p) => ({ ...p, recipient: e.target.value }))}
+          >
+            <option value="">Select a connected member...</option>
+            {connectedPartners.map((p) => (
+              <option key={p._id} value={p._id}>
+                {p.name} ({p.role})
+              </option>
+            ))}
+          </Select>
+
+          <Input
+            label="Subject"
+            required
+            placeholder="e.g. Portfolio review or career guidance"
+            value={composeForm.subject}
+            onChange={(e) => setComposeForm((p) => ({ ...p, subject: e.target.value }))}
+          />
+
+          <Textarea
+            label="Message"
+            required
+            rows={4}
+            placeholder="Write your message..."
+            value={composeForm.content}
+            onChange={(e) => setComposeForm((p) => ({ ...p, content: e.target.value }))}
+          />
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setComposeOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={sending}>
+              Send message
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

@@ -1,510 +1,443 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { FileText, Search, Edit, Trash2, Eye, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Edit3, Eye, FileText, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  SearchFilterBar,
+  Select,
+  SkeletonTable,
+  Table,
+  Textarea,
+} from '../../components/ui';
+
+const EMPTY_MOU = {
+  title: '',
+  partnerOrganization: '',
+  category: 'academic',
+  status: 'active',
+  startDate: '',
+  endDate: '',
+  documentUrl: '',
+  description: '',
+  contactName: '',
+  contactEmail: '',
+  objectivesText: '',
+  benefitsText: '',
+};
 
 const MOUManagement = () => {
   const { api } = useAuth();
   const [mous, setMous] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showModal, setShowModal] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [filter, setFilter] = useState({
-    category: '',
-    status: ''
-  });
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    partnerOrganization: '',
-    startDate: '',
-    endDate: '',
-    documentUrl: '',
-    category: 'academic',
-    contactPerson: {
-      name: '',
-      email: '',
-      phone: ''
-    },
-    benefits: '',
-    objectives: ''
-  });
+  const [filter, setFilter] = useState({ category: '', status: '' });
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formData, setFormData] = useState(EMPTY_MOU);
+  const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const fetchMOUs = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ limit: '100' });
       if (filter.category) params.append('category', filter.category);
       if (filter.status) params.append('status', filter.status);
-      
-      const response = await api.get(`/mou?${params.toString()}&limit=50`);
-      setMous(response.data.mous);
-    } catch (error) {
-      console.error('Failed to fetch MOUs:', error);
+      const res = await api.get(`/mou?${params.toString()}`);
+      setMous(res.data?.mous || []);
+    } catch (err) {
+      console.error('Failed to fetch MOUs:', err);
+      setError('Unable to load MOU records.');
     } finally {
       setLoading(false);
     }
-  }, [api, filter]);
+  }, [api, filter.category, filter.status]);
 
   useEffect(() => {
     fetchMOUs();
   }, [fetchMOUs]);
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    if (name.includes('contactPerson.')) {
-      const field = name.split('.')[1];
-      setFormData({
-        ...formData,
-        contactPerson: {
-          ...formData.contactPerson,
-          [field]: value
-        }
-      });
-    } else {
-      setFormData({
-        ...formData,
-        [name]: value
-      });
-    }
+  const filteredMOUs = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return mous;
+    return mous.filter(
+      (m) =>
+        m.title?.toLowerCase().includes(q) ||
+        m.partnerOrganization?.toLowerCase().includes(q)
+    );
+  }, [mous, searchTerm]);
+
+  const openCreate = () => {
+    setEditingId(null);
+    setFormData(EMPTY_MOU);
+    setModalOpen(true);
   };
 
-  const handleCreateMOU = async (e) => {
+  const openEdit = (mou) => {
+    setEditingId(mou._id);
+    setFormData({
+      title: mou.title || '',
+      partnerOrganization: mou.partnerOrganization || '',
+      category: mou.category || 'academic',
+      status: mou.status || 'active',
+      startDate: mou.startDate ? mou.startDate.slice(0, 10) : '',
+      endDate: mou.endDate ? mou.endDate.slice(0, 10) : '',
+      documentUrl: mou.documentUrl || '',
+      description: mou.description || '',
+      contactName: mou.contactPerson?.name || '',
+      contactEmail: mou.contactPerson?.email || '',
+      objectivesText: (mou.objectives || []).join('\n'),
+      benefitsText: (mou.benefits || []).join('\n'),
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    
-    if (!formData.title || !formData.description || !formData.partnerOrganization || 
-        !formData.startDate || !formData.endDate || !formData.documentUrl ||
-        !formData.contactPerson.name || !formData.contactPerson.email) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
+    setSaving(true);
+    const payload = {
+      title: formData.title.trim(),
+      partnerOrganization: formData.partnerOrganization.trim(),
+      category: formData.category,
+      status: formData.status,
+      startDate: formData.startDate,
+      endDate: formData.endDate,
+      documentUrl: formData.documentUrl.trim(),
+      description: formData.description.trim(),
+      contactPerson: {
+        name: formData.contactName.trim(),
+        email: formData.contactEmail.trim(),
+      },
+      objectives: formData.objectivesText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      benefits: formData.benefitsText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
 
-    setIsSubmitting(true);
     try {
-      const submitData = {
-        ...formData,
-        benefits: formData.benefits.split('\n').filter(b => b.trim()),
-        objectives: formData.objectives.split('\n').filter(o => o.trim())
-      };
-      
-      await api.post('/mou', submitData);
-      toast.success('MOU created successfully!');
-      setFormData({
-        title: '',
-        description: '',
-        partnerOrganization: '',
-        startDate: '',
-        endDate: '',
-        documentUrl: '',
-        category: 'academic',
-        contactPerson: {
-          name: '',
-          email: '',
-          phone: ''
-        },
-        benefits: '',
-        objectives: ''
-      });
-      setShowModal(false);
-      fetchMOUs();
-    } catch (error) {
-      console.error('Failed to create MOU:', error);
-      toast.error(error.response?.data?.message || 'Failed to create MOU');
+      if (editingId) {
+        await api.put(`/mou/${editingId}`, payload);
+        toast.success('MOU updated');
+      } else {
+        await api.post('/mou', payload);
+        toast.success('MOU created');
+      }
+      setModalOpen(false);
+      await fetchMOUs();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save MOU');
     } finally {
-      setIsSubmitting(false);
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (mouId) => {
-    if (!window.confirm('Are you sure you want to delete this MOU?')) return;
-    
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await api.delete(`/mou/${mouId}`);
-      setMous(mous.filter(mou => mou._id !== mouId));
-      toast.success('MOU deleted successfully');
-    } catch (error) {
-      console.error('Failed to delete MOU:', error);
+      await api.delete(`/mou/${deleteTarget._id}`);
+      toast.success('MOU removed');
+      setDeleteTarget(null);
+      await fetchMOUs();
+    } catch {
       toast.error('Failed to delete MOU');
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  const columns = [
+    {
+      key: 'title',
+      header: 'Agreement',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-zinc-900 dark:text-zinc-100">{row.title}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{row.partnerOrganization}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'category',
+      header: 'Category',
+      render: (row) => <Badge variant="neutral">{row.category}</Badge>,
+    },
+    {
+      key: 'term',
+      header: 'Validity',
+      render: (row) => (
+        <span className="text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
+          {row.startDate ? new Date(row.startDate).toLocaleDateString() : '—'} –{' '}
+          {row.endDate ? new Date(row.endDate).toLocaleDateString() : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (row) => (
+        <Badge
+          variant={
+            row.status === 'active'
+              ? 'success'
+              : row.status === 'expired'
+              ? 'danger'
+              : 'warning'
+          }
+        >
+          {row.status}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <Link to={`/mou/${row._id}`}>
+            <Button variant="ghost" size="sm" aria-label={`View ${row.title}`}>
+              <Eye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Edit ${row.title}`}
+            onClick={() => openEdit(row)}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Delete ${row.title}`}
+            onClick={() => setDeleteTarget(row)}
+          >
+            <Trash2 className="h-3.5 w-3.5 text-red-500" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">MOU Management</h1>
-        <p className="page-description">Manage university MOUs and partnerships</p>
-      </div>
-
-      {/* Search and Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search MOUs by title, partner, or description..."
-                className="input pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-          <select
-            className="input"
-            value={filter.category}
-            onChange={(e) => setFilter({...filter, category: e.target.value})}
-          >
-            <option value="">All Categories</option>
-            <option value="academic">Academic</option>
-            <option value="research">Research</option>
-            <option value="industry">Industry</option>
-            <option value="international">International</option>
-            <option value="training">Training</option>
-            <option value="other">Other</option>
-          </select>
-          <select
-            className="input"
-            value={filter.status}
-            onChange={(e) => setFilter({...filter, status: e.target.value})}
-          >
-            <option value="">All Status</option>
-            <option value="active">Active</option>
-            <option value="expired">Expired</option>
-            <option value="pending">Pending</option>
-            <option value="terminated">Terminated</option>
-          </select>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Content Management
+          </p>
+          <h1 className="mt-1 page-title">MOU Agreements</h1>
+          <p className="page-description">
+            Create and maintain Sardar Patel University industry and academic MOUs.
+          </p>
         </div>
-      </div>
-
-      {/* Add New MOU Button */}
-      <div className="flex justify-end">
-        <button 
-          onClick={() => setShowModal(true)}
-          className="btn btn-primary"
+        <Button
+          variant="primary"
+          size="sm"
+          leftIcon={<Plus className="h-3.5 w-3.5" />}
+          onClick={openCreate}
         >
-          <Plus className="w-4 h-4 mr-2" />
-          Add New MOU
-        </button>
+          New MOU
+        </Button>
       </div>
 
-      {/* MOUs Table */}
-      <div className="card overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                MOU
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Partner
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Duration
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {mous.map((mou) => (
-              <tr key={mou._id}>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{mou.title}</div>
-                    <div className="text-xs text-gray-500 line-clamp-1">{mou.description}</div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-900">{mou.partnerOrganization}</div>
-                  <div className="text-xs text-gray-500">{mou.contactPerson.name}</div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-900">
-                    {new Date(mou.startDate).toLocaleDateString()} - {new Date(mou.endDate).toLocaleDateString()}
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {Math.ceil((new Date(mou.endDate) - new Date(mou.startDate)) / (1000 * 60 * 60 * 24))} days
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    mou.status === 'active' ? 'bg-green-100 text-green-800' :
-                    mou.status === 'expired' ? 'bg-red-100 text-red-800' :
-                    mou.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {mou.status}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                  <div className="flex items-center space-x-2">
-                    <Link
-                      to={`/mou/${mou._id}`}
-                      className="btn btn-secondary btn-sm"
-                    >
-                      <Eye className="w-3 h-3 mr-1" />
-                      View
-                    </Link>
-                    <button className="btn btn-secondary btn-sm">
-                      <Edit className="w-3 h-3 mr-1" />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(mou._id)}
-                      className="btn btn-error btn-sm"
-                    >
-                      <Trash2 className="w-3 h-3 mr-1" />
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by MOU title or partner..."
+        hasActiveFilters={Boolean(searchTerm || filter.category || filter.status)}
+        onClear={() => {
+          setSearchTerm('');
+          setFilter({ category: '', status: '' });
+        }}
+        filters={
+          <>
+            <Select
+              aria-label="Filter by category"
+              value={filter.category}
+              onChange={(e) => setFilter((p) => ({ ...p, category: e.target.value }))}
+              className="sm:w-36"
+            >
+              <option value="">All categories</option>
+              <option value="academic">Academic</option>
+              <option value="research">Research</option>
+              <option value="industry">Industry</option>
+              <option value="international">International</option>
+              <option value="training">Training</option>
+              <option value="other">Other</option>
+            </Select>
+            <Select
+              aria-label="Filter by status"
+              value={filter.status}
+              onChange={(e) => setFilter((p) => ({ ...p, status: e.target.value }))}
+              className="sm:w-32"
+            >
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="pending">Pending</option>
+              <option value="expired">Expired</option>
+            </Select>
+          </>
+        }
+      />
 
-      {mous.length === 0 && (
-        <div className="text-center py-12">
-          <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No MOUs found</h3>
-          <p className="text-gray-500">Try adjusting your search or filters</p>
-        </div>
+      {loading ? (
+        <SkeletonTable rows={5} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={fetchMOUs} />
+      ) : filteredMOUs.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title="No MOUs found"
+          description="Create an institutional MOU record or clear your filters."
+        />
+      ) : (
+        <Table columns={columns} rows={filteredMOUs} />
       )}
 
-      {/* Create MOU Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900">Add New MOU</h2>
-              <button
-                onClick={() => setShowModal(false)}
-                className="text-gray-500 hover:text-gray-700"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateMOU} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    MOU Title *
-                  </label>
-                  <input
-                    type="text"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="e.g., Industry Partnership 2026"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Partner Organization *
-                  </label>
-                  <input
-                    type="text"
-                    name="partnerOrganization"
-                    value={formData.partnerOrganization}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="e.g., Tech Corp"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Category *
-                  </label>
-                  <select
-                    name="category"
-                    value={formData.category}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  >
-                    <option value="academic">Academic</option>
-                    <option value="research">Research</option>
-                    <option value="industry">Industry</option>
-                    <option value="international">International</option>
-                    <option value="training">Training</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Start Date *
-                  </label>
-                  <input
-                    type="date"
-                    name="startDate"
-                    value={formData.startDate}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    End Date *
-                  </label>
-                  <input
-                    type="date"
-                    name="endDate"
-                    value={formData.endDate}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Document URL *
-                  </label>
-                  <input
-                    type="url"
-                    name="documentUrl"
-                    value={formData.documentUrl}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="https://..."
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Contact Person Name *
-                  </label>
-                  <input
-                    type="text"
-                    name="contactPerson.name"
-                    value={formData.contactPerson.name}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="Contact name"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Contact Email *
-                  </label>
-                  <input
-                    type="email"
-                    name="contactPerson.email"
-                    value={formData.contactPerson.email}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="contact@example.com"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Contact Phone
-                  </label>
-                  <input
-                    type="tel"
-                    name="contactPerson.phone"
-                    value={formData.contactPerson.phone}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="+1-555-0100"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Description *
-                </label>
-                <textarea
-                  name="description"
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  className="input"
-                  rows="4"
-                  placeholder="MOU description..."
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Benefits (one per line)
-                </label>
-                <textarea
-                  name="benefits"
-                  value={formData.benefits}
-                  onChange={handleInputChange}
-                  className="input"
-                  rows="3"
-                  placeholder="Benefit 1&#10;Benefit 2&#10;Benefit 3"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Objectives (one per line)
-                </label>
-                <textarea
-                  name="objectives"
-                  value={formData.objectives}
-                  onChange={handleInputChange}
-                  className="input"
-                  rows="3"
-                  placeholder="Objective 1&#10;Objective 2&#10;Objective 3"
-                />
-              </div>
-
-              <div className="flex gap-3 justify-end pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="btn btn-secondary"
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Creating...' : 'Create MOU'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit MOU' : 'Create MOU'}
+        size="lg"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="MOU Title"
+              required
+              value={formData.title}
+              onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
+            />
+            <Input
+              label="Partner Organization"
+              required
+              value={formData.partnerOrganization}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, partnerOrganization: e.target.value }))
+              }
+            />
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <Select
+              label="Category"
+              value={formData.category}
+              onChange={(e) => setFormData((p) => ({ ...p, category: e.target.value }))}
+            >
+              <option value="academic">Academic</option>
+              <option value="research">Research</option>
+              <option value="industry">Industry</option>
+              <option value="international">International</option>
+              <option value="training">Training</option>
+              <option value="other">Other</option>
+            </Select>
+            <Select
+              label="Status"
+              value={formData.status}
+              onChange={(e) => setFormData((p) => ({ ...p, status: e.target.value }))}
+            >
+              <option value="active">Active</option>
+              <option value="pending">Pending</option>
+              <option value="expired">Expired</option>
+            </Select>
+            <Input
+              label="Start date"
+              type="date"
+              required
+              value={formData.startDate}
+              onChange={(e) => setFormData((p) => ({ ...p, startDate: e.target.value }))}
+            />
+            <Input
+              label="End date"
+              type="date"
+              required
+              value={formData.endDate}
+              onChange={(e) => setFormData((p) => ({ ...p, endDate: e.target.value }))}
+            />
+          </div>
+          <Input
+            label="Document URL"
+            type="url"
+            required
+            placeholder="https://spuvvn.edu/mou/document.pdf"
+            value={formData.documentUrl}
+            onChange={(e) => setFormData((p) => ({ ...p, documentUrl: e.target.value }))}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Contact person name"
+              required
+              value={formData.contactName}
+              onChange={(e) => setFormData((p) => ({ ...p, contactName: e.target.value }))}
+            />
+            <Input
+              label="Contact person email"
+              type="email"
+              required
+              value={formData.contactEmail}
+              onChange={(e) => setFormData((p) => ({ ...p, contactEmail: e.target.value }))}
+            />
+          </div>
+          <Textarea
+            label="Description"
+            required
+            rows={3}
+            value={formData.description}
+            onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Textarea
+              label="Objectives (one per line)"
+              rows={3}
+              value={formData.objectivesText}
+              onChange={(e) => setFormData((p) => ({ ...p, objectivesText: e.target.value }))}
+            />
+            <Textarea
+              label="Benefits (one per line)"
+              rows={3}
+              value={formData.benefitsText}
+              onChange={(e) => setFormData((p) => ({ ...p, benefitsText: e.target.value }))}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editingId ? 'Save MOU' : 'Create MOU'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete MOU?"
+        description={`Remove "${deleteTarget?.title}" permanently.`}
+        size="sm"
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" onClick={confirmDelete}>
+            Delete
+          </Button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };
