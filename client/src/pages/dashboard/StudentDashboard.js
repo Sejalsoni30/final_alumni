@@ -3,16 +3,20 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
+import ProfileCompletenessCard from '../../components/ProfileCompletenessCard';
+import {
+  RecentNotificationsCard,
+  UpcomingEventsCard,
+} from '../../components/DashboardFeedCards';
 import {
   Users,
   Briefcase,
   FileText,
   Calendar,
-  Bell,
   MessageSquare,
-  
   Clock,
-  BookOpen
+  ArrowUpRight,
+  UserCheck,
 } from 'lucide-react';
 
 const StudentDashboard = () => {
@@ -23,7 +27,7 @@ const StudentDashboard = () => {
     activeJobs: 0,
     activeMOUs: 0,
     upcomingEvents: 0,
-    recentMessages: 0
+    recentMessages: 0,
   });
   const [myAlumniCount, setMyAlumniCount] = useState(0);
   const [recentActivities, setRecentActivities] = useState([]);
@@ -34,37 +38,35 @@ const StudentDashboard = () => {
   const fetchDashboardData = useCallback(async () => {
     try {
       setIsLoading(true);
-      
-      // Fetch stats
-      const [alumniRes, jobsRes, mouRes, eventsRes, messagesRes, connectionsRes] = await Promise.all([
-        api.get('/users?role=alumni&limit=1'),
-        api.get('/jobs?limit=1'),
-        api.get('/mou?limit=1'),
-        api.get('/events?status=upcoming&limit=3'),
-        api.get('/messages?type=received&limit=1'),
-        user?.role === 'student' ? api.get('/users/connections') : Promise.resolve({ data: { connections: [] } })
-      ]);
+
+      const [alumniRes, jobsRes, mouRes, eventsRes, messagesRes, connectionsRes] =
+        await Promise.all([
+          api.get('/users?role=alumni&limit=1'),
+          api.get('/jobs?limit=3'),
+          api.get('/mou?limit=1'),
+          api.get('/events?status=upcoming&limit=3'),
+          api.get('/messages?type=received&limit=1'),
+          user?.role === 'student'
+            ? api.get('/users/connections')
+            : Promise.resolve({ data: { connections: [] } }),
+        ]);
 
       setStats({
         totalAlumni: alumniRes.data.pagination.total,
         activeJobs: jobsRes.data.pagination.total,
         activeMOUs: mouRes.data.pagination.total,
         upcomingEvents: eventsRes.data.pagination.total,
-        recentMessages: messagesRes.data.pagination.total
+        recentMessages: messagesRes.data.pagination.total,
       });
 
       const connections = connectionsRes?.data?.connections || [];
-      setMyAlumniCount(connections.filter(c => c.status === 'accepted' && c.user.role === 'alumni').length);
+      setMyAlumniCount(
+        connections.filter((c) => c.status === 'accepted' && c.user.role === 'alumni').length
+      );
 
-      // Set upcoming events
       setUpcomingEvents(eventsRes.data.events);
-
-      // Set featured jobs
       setFeaturedJobs(jobsRes.data.jobs.slice(0, 3));
-
-      // Set recent activities from notifications
       setRecentActivities(notifications.slice(0, 5));
-
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
     } finally {
@@ -84,197 +86,184 @@ const StudentDashboard = () => {
     );
   }
 
+  const statCards = [
+    {
+      label: 'Alumni Network',
+      value: stats.totalAlumni,
+      to: '/alumni',
+      icon: Users,
+      iconClass:
+        'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-blue-900/30 dark:text-blue-300',
+    },
+    {
+      label: 'My Mentors',
+      value: myAlumniCount,
+      to: '/alumni',
+      icon: UserCheck,
+      iconClass:
+        'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white dark:bg-emerald-900/30 dark:text-emerald-300',
+    },
+    {
+      label: 'Active Jobs',
+      value: stats.activeJobs,
+      to: '/jobs',
+      icon: Briefcase,
+      iconClass:
+        'bg-green-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white dark:bg-emerald-900/30 dark:text-emerald-300',
+    },
+    {
+      label: 'MOUs',
+      value: stats.activeMOUs,
+      to: '/mou',
+      icon: FileText,
+      iconClass:
+        'bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white dark:bg-purple-900/30 dark:text-purple-300',
+    },
+    {
+      label: 'Events',
+      value: stats.upcomingEvents,
+      to: '/events',
+      icon: Calendar,
+      iconClass:
+        'bg-orange-50 text-orange-500 group-hover:bg-orange-500 group-hover:text-white dark:bg-orange-900/30 dark:text-orange-300',
+    },
+  ];
+
+  const quickActions = [
+    { label: 'Browse Alumni', to: '/alumni', icon: Users, hover: 'hover:border-blue-200 dark:hover:border-blue-800' },
+    { label: 'Find Jobs', to: '/jobs', icon: Briefcase, hover: 'hover:border-emerald-200 dark:hover:border-emerald-800' },
+    { label: 'View MOUs', to: '/mou', icon: FileText, hover: 'hover:border-purple-200 dark:hover:border-purple-800' },
+    { label: 'Upcoming Events', to: '/events', icon: Calendar, hover: 'hover:border-orange-200 dark:hover:border-orange-800' },
+    { label: 'Messages', to: '/messages', icon: MessageSquare, badge: unreadCount, hover: 'hover:border-rose-200 dark:hover:border-rose-800' },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Welcome Header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 via-indigo-600 to-indigo-800 rounded-3xl p-8 text-white shadow-soft-lg">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-white/10 rounded-full blur-3xl"></div>
-        <div className="absolute bottom-0 left-0 -mb-10 -ml-10 w-48 h-48 bg-primary-400/20 rounded-full blur-2xl"></div>
-        <div className="relative z-10">
-          <h1 className="text-3xl font-bold mb-2 tracking-tight">
-            Welcome back, {user?.name}!
-          </h1>
-          <p className="text-primary-100/90 text-lg font-medium">
-            Here's what's happening in your alumni network today
-          </p>
+      <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 via-indigo-600 to-indigo-900 rounded-3xl p-6 sm:p-8 text-white shadow-soft-lg">
+        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-72 h-72 bg-white/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 -mb-12 -ml-12 w-56 h-56 bg-sky-400/20 rounded-full blur-2xl pointer-events-none" />
+        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-200">
+              Sardar Patel University · Student Workspace
+            </p>
+            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Welcome back, {user?.name}!
+            </h1>
+            <p className="mt-1 text-primary-100/90 text-sm sm:text-base">
+              Explore alumni mentors, active job openings, MOUs, and upcoming campus events.
+            </p>
+          </div>
+          <Link
+            to="/alumni"
+            className="inline-flex items-center gap-2 self-start rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25"
+          >
+            <span>Explore Alumni</span>
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
         </div>
       </div>
 
+      {/* Profile Completeness Tracker */}
+      <ProfileCompletenessCard user={user} />
+
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-colors duration-300 shadow-sm">
-              <Users className="w-6 h-6" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">Alumni Network</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{stats.totalAlumni}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300 shadow-sm">
-              <Users className="w-6 h-6" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">My Alumni</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{myAlumniCount}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-green-50 text-emerald-600 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300 shadow-sm">
-              <Briefcase className="w-6 h-6" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">Active Jobs</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{stats.activeJobs}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-purple-50 text-purple-600 rounded-xl group-hover:bg-purple-600 group-hover:text-white transition-colors duration-300 shadow-sm">
-              <FileText className="w-6 h-6" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">MOUs</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{stats.activeMOUs}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-orange-50 text-orange-500 rounded-xl group-hover:bg-orange-500 group-hover:text-white transition-colors duration-300 shadow-sm">
-              <Calendar className="w-6 h-6" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">Events</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{stats.upcomingEvents}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="card group">
-          <div className="flex items-center">
-            <div className="p-3.5 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-600 group-hover:text-white transition-colors duration-300 shadow-sm relative">
-              <MessageSquare className="w-6 h-6" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-3 h-3 bg-error-500 border-2 border-white rounded-full"></span>
-              )}
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-slate-500">Messages</p>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">{stats.recentMessages}</p>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {statCards.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.label} to={item.to} className="card group p-5 hover:-translate-y-0.5">
+              <div className="flex items-center">
+                <div className={`p-3 rounded-xl transition-colors duration-300 shadow-sm ${item.iconClass}`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div className="ml-3.5">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{item.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                    {item.value}
+                  </p>
+                </div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Quick Actions */}
         <div className="lg:col-span-1">
-          <div className="card">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
-            <div className="space-y-3">
-              <Link
-                to="/alumni"
-                className="flex items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-primary-50 hover:border-primary-100 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group"
-              >
-                <div className="p-2 bg-white rounded-lg shadow-sm group-hover:text-primary-600 mr-3 transition-colors">
-                  <Users className="w-5 h-5 text-slate-500 group-hover:text-primary-600" />
-                </div>
-                <span className="text-sm font-semibold text-slate-700 group-hover:text-primary-700">Browse Alumni</span>
-              </Link>
-              <Link
-                to="/jobs"
-                className="flex items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-emerald-50 hover:border-emerald-100 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group"
-              >
-                <div className="p-2 bg-white rounded-lg shadow-sm mr-3 transition-colors">
-                  <Briefcase className="w-5 h-5 text-slate-500 group-hover:text-emerald-600" />
-                </div>
-                <span className="text-sm font-semibold text-slate-700 group-hover:text-emerald-700">Find Jobs</span>
-              </Link>
-              <Link
-                to="/mou"
-                className="flex items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-purple-50 hover:border-purple-100 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group"
-              >
-                <div className="p-2 bg-white rounded-lg shadow-sm mr-3 transition-colors">
-                  <FileText className="w-5 h-5 text-slate-500 group-hover:text-purple-600" />
-                </div>
-                <span className="text-sm font-semibold text-slate-700 group-hover:text-purple-700">View MOUs</span>
-              </Link>
-              <Link
-                to="/events"
-                className="flex items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-orange-50 hover:border-orange-100 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group"
-              >
-                <div className="p-2 bg-white rounded-lg shadow-sm mr-3 transition-colors">
-                  <Calendar className="w-5 h-5 text-slate-500 group-hover:text-orange-500" />
-                </div>
-                <span className="text-sm font-semibold text-slate-700 group-hover:text-orange-700">Upcoming Events</span>
-              </Link>
-              <Link
-                to="/messages"
-                className="flex items-center p-3.5 bg-slate-50 border border-slate-100 rounded-xl hover:bg-rose-50 hover:border-rose-100 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group"
-              >
-                <div className="p-2 bg-white rounded-lg shadow-sm mr-3 transition-colors">
-                  <MessageSquare className="w-5 h-5 text-slate-500 group-hover:text-rose-600" />
-                </div>
-                <span className="text-sm font-semibold text-slate-700 group-hover:text-rose-700">Messages</span>
-                {unreadCount > 0 && (
-                  <span className="ml-auto bg-error-500 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
-                    {unreadCount}
-                  </span>
-                )}
-              </Link>
+          <div className="card h-full">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Quick Actions</h2>
+            <div className="space-y-2.5">
+              {quickActions.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.label}
+                    to={action.to}
+                    className={`flex items-center p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group ${action.hover}`}
+                  >
+                    <div className="p-2 bg-white dark:bg-slate-900 rounded-lg shadow-sm mr-3">
+                      <Icon className="w-4 h-4 text-slate-500 dark:text-slate-300 group-hover:text-primary-600 dark:group-hover:text-primary-400" />
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                      {action.label}
+                    </span>
+                    {action.badge > 0 && (
+                      <span className="ml-auto bg-error-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                        {action.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* Featured Jobs */}
         <div className="lg:col-span-2">
-          <div className="card">
+          <div className="card h-full">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900">Featured Jobs</h2>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Featured Jobs</h2>
               <Link
                 to="/jobs"
-                className="text-sm text-primary-600 hover:text-primary-500"
+                className="text-sm font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400"
               >
                 View all
               </Link>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-3">
               {featuredJobs.length > 0 ? (
                 featuredJobs.map((job) => (
-                  <div key={job._id} className="border-l-4 border-green-500 pl-4">
-                    <Link to={`/jobs/${job._id}`}>
-                      <h3 className="font-medium text-gray-900 hover:text-primary-600">
-                        {job.title}
-                      </h3>
-                      <p className="text-sm text-gray-600">{job.company}</p>
-                      <div className="flex items-center mt-1 space-x-4">
-                        <span className="text-xs text-gray-500">
-                          <Briefcase className="w-3 h-3 inline mr-1" />
-                          {job.type}
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          <Clock className="w-3 h-3 inline mr-1" />
-                          Deadline: {new Date(job.applicationDeadline).toLocaleDateString()}
-                        </span>
+                  <Link
+                    key={job._id}
+                    to={`/jobs/${job._id}`}
+                    className="block rounded-xl border border-slate-200/70 dark:border-slate-700/70 border-l-4 border-l-emerald-500 p-4 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold text-slate-900 dark:text-white hover:text-primary-600">
+                          {job.title}
+                        </h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-400">{job.company}</p>
                       </div>
-                    </Link>
-                  </div>
+                      <span className="badge badge-success capitalize shrink-0">{job.type}</span>
+                    </div>
+                    <div className="flex items-center mt-2 space-x-4 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        Deadline: {new Date(job.applicationDeadline).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </Link>
                 ))
               ) : (
-                <p className="text-gray-500 text-center py-4">No featured jobs available</p>
+                <p className="text-slate-500 dark:text-slate-400 text-center py-8 text-sm">
+                  No featured jobs available
+                </p>
               )}
             </div>
           </div>
@@ -283,101 +272,8 @@ const StudentDashboard = () => {
 
       {/* Bottom Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Notifications */}
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">Recent Notifications</h2>
-            <Link
-              to="/notifications"
-              className="text-sm text-primary-600 hover:text-primary-500"
-            >
-              View all
-            </Link>
-          </div>
-          <div className="space-y-3">
-            {recentActivities.length > 0 ? (
-              recentActivities.map((notification) => (
-                <div key={notification._id} className="flex items-start space-x-3 p-3 hover:bg-gray-50 rounded-lg">
-                  <div className={`p-2 rounded-full ${
-                    notification.type === 'job' ? 'bg-green-100' :
-                    notification.type === 'event' ? 'bg-orange-100' :
-                    notification.type === 'notice' ? 'bg-purple-100' :
-                    'bg-blue-100'
-                  }`}>
-                    {
-                      notification.type === 'job' ? <Briefcase className="w-4 h-4 text-green-600" /> :
-                      notification.type === 'event' ? <Calendar className="w-4 h-4 text-orange-600" /> :
-                      notification.type === 'notice' ? <BookOpen className="w-4 h-4 text-purple-600" /> :
-                      <Bell className="w-4 h-4 text-blue-600" />
-                    }
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900">
-                      {notification.title}
-                    </p>
-                    <p className="text-sm text-gray-500 truncate">
-                      {notification.message}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {new Date(notification.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  {!notification.isRead && (
-                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="text-gray-500 text-center py-4">No recent notifications</p>
-            )}
-          </div>
-        </div>
-
-        {/* Upcoming Events */}
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">Upcoming Events</h2>
-            <Link
-              to="/events"
-              className="text-sm text-primary-600 hover:text-primary-500"
-            >
-              View all
-            </Link>
-          </div>
-          <div className="space-y-3">
-            {upcomingEvents.length > 0 ? (
-              upcomingEvents.map((event) => (
-                <div key={event._id} className="flex items-start space-x-3 p-3 hover:bg-gray-50 rounded-lg">
-                  <div className="p-2 bg-orange-100 rounded-full">
-                    <Calendar className="w-4 h-4 text-orange-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <Link to={`/events/${event._id}`}>
-                      <p className="text-sm font-medium text-gray-900 hover:text-primary-600">
-                        {event.title}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        {new Date(event.date).toLocaleDateString()} at {event.time}
-                      </p>
-                      <p className="text-xs text-gray-400 mt-1">
-                        {event.location} · {event.mode}
-                      </p>
-                    </Link>
-                  </div>
-                  <span className={`badge ${
-                    event.type === 'seminar' ? 'badge-primary' :
-                    event.type === 'workshop' ? 'badge-success' :
-                    'badge-secondary'
-                  }`}>
-                    {event.type}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <p className="text-gray-500 text-center py-4">No upcoming events</p>
-            )}
-          </div>
-        </div>
+        <RecentNotificationsCard notifications={recentActivities} />
+        <UpcomingEventsCard events={upcomingEvents} />
       </div>
     </div>
   );

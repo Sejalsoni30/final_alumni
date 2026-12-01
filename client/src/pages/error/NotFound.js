@@ -1,52 +1,43 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Home, ArrowLeft, Search } from 'lucide-react';
+import AuthShell from '../../components/AuthShell';
 
 const NotFound = () => {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="text-center">
-          <div className="mx-auto w-24 h-24 bg-gray-200 rounded-full flex items-center justify-center">
-            <Search className="w-12 h-12 text-gray-400" />
-          </div>
-          <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
-            404 - Page Not Found
-          </h2>
-          <p className="mt-2 text-sm text-gray-600">
-            The page you're looking for doesn't exist or has been moved.
-          </p>
+    <AuthShell backTo={null} maxWidthClass="max-w-md">
+      <div className="rounded-[28px] border border-white/75 bg-white/95 p-8 text-center text-slate-900 shadow-2xl backdrop-blur-2xl">
+        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100 text-slate-500 ring-1 ring-slate-200">
+          <Search className="h-10 w-10" />
+        </div>
+        <p className="mt-5 text-xs font-bold uppercase tracking-[0.25em] text-primary-600">
+          Error 404
+        </p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
+          Page Not Found
+        </h1>
+        <p className="mt-2 text-sm text-slate-600">
+          The page you're looking for doesn't exist or has been moved.
+        </p>
+
+        <div className="mt-7 space-y-3">
+          <Link
+            to="/"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:-translate-y-0.5"
+          >
+            <Home className="h-4 w-4" />
+            Go to Dashboard
+          </Link>
+          <Link
+            to="/login"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Login
+          </Link>
         </div>
       </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <div className="space-y-4">
-            <Link
-              to="/"
-              className="w-full flex items-center justify-center btn btn-primary"
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Go to Dashboard
-            </Link>
-            
-            <Link
-              to="/login"
-              className="w-full flex items-center justify-center btn btn-secondary"
-            >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Login
-            </Link>
-          </div>
-
-          <div className="mt-6 text-center">
-            <p className="text-sm text-gray-600">
-              If you think this is an error, please contact the system administrator.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 };
 
