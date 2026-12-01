@@ -1,6 +1,18 @@
-import React, { createContext, useContext, useReducer, useEffect } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useRef } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  updateProfile as updateFirebaseProfile,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword as updateFirebasePassword,
+} from 'firebase/auth';
+import { auth, isFirebaseConfigured } from '../config/firebase';
 
 // Create axios instance
 const api = axios.create({
@@ -23,18 +35,24 @@ export const resolveAssetUrl = (assetPath) => {
   return assetPath;
 };
 
-// Add token to requests
+// Attach fresh Firebase ID token to every API request
 api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
+  async (config) => {
+    let token = localStorage.getItem('token');
+    if (auth?.currentUser) {
+      try {
+        token = await auth.currentUser.getIdToken();
+        localStorage.setItem('token', token);
+      } catch {
+        // Fall back to stored token if refresh fails
+      }
+    }
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Handle token expiration
@@ -44,16 +62,16 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }
 );
 
-// Auth context
 const AuthContext = createContext();
 
-// Initial state
 const initialState = {
   user: null,
   token: localStorage.getItem('token'),
@@ -61,7 +79,6 @@ const initialState = {
   isAuthenticated: false,
 };
 
-// Action types
 const AUTH_ACTIONS = {
   LOGIN_START: 'LOGIN_START',
   LOGIN_SUCCESS: 'LOGIN_SUCCESS',
@@ -72,14 +89,10 @@ const AUTH_ACTIONS = {
   UPDATE_PROFILE: 'UPDATE_PROFILE',
 };
 
-// Reducer
 const authReducer = (state, action) => {
   switch (action.type) {
     case AUTH_ACTIONS.LOGIN_START:
-      return {
-        ...state,
-        isLoading: true,
-      };
+      return { ...state, isLoading: true };
     case AUTH_ACTIONS.LOGIN_SUCCESS:
       return {
         ...state,
@@ -89,14 +102,8 @@ const authReducer = (state, action) => {
         isLoading: false,
       };
     case AUTH_ACTIONS.LOGIN_FAILURE:
-      return {
-        ...state,
-        user: null,
-        token: null,
-        isAuthenticated: false,
-        isLoading: false,
-      };
     case AUTH_ACTIONS.LOGOUT:
+    case AUTH_ACTIONS.LOAD_USER_FAILURE:
       return {
         ...state,
         user: null,
@@ -111,14 +118,6 @@ const authReducer = (state, action) => {
         isAuthenticated: true,
         isLoading: false,
       };
-    case AUTH_ACTIONS.LOAD_USER_FAILURE:
-      return {
-        ...state,
-        user: null,
-        token: null,
-        isAuthenticated: false,
-        isLoading: false,
-      };
     case AUTH_ACTIONS.UPDATE_PROFILE:
       return {
         ...state,
@@ -129,129 +128,225 @@ const authReducer = (state, action) => {
   }
 };
 
-// Auth Provider
+const formatFirebaseError = (error) => {
+  const code = error?.code || '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email already exists';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password should be at least 6 characters';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many attempts. Please try again later.';
+  }
+  return error?.response?.data?.message || error?.message || 'Authentication failed';
+};
+
 export const AuthProvider = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
+  const authFlowBusyRef = useRef(false);
 
-  // Load user from token
+  // Sync Firebase Auth session with Supabase user profile on mount
   useEffect(() => {
-    const loadUser = async () => {
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const response = await api.get('/auth/me');
-          dispatch({
-            type: AUTH_ACTIONS.LOAD_USER_SUCCESS,
-            payload: response.data,
-          });
-        } catch (error) {
-          dispatch({
-            type: AUTH_ACTIONS.LOAD_USER_FAILURE,
-          });
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-        }
-      } else {
-        dispatch({
-          type: AUTH_ACTIONS.LOAD_USER_FAILURE,
-        });
-      }
-    };
+    if (!isFirebaseConfigured || !auth) {
+      dispatch({ type: AUTH_ACTIONS.LOAD_USER_FAILURE });
+      return undefined;
+    }
 
-    loadUser();
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (authFlowBusyRef.current) return;
+
+      if (!fbUser) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        dispatch({ type: AUTH_ACTIONS.LOAD_USER_FAILURE });
+        return;
+      }
+
+      try {
+        const idToken = await fbUser.getIdToken();
+        localStorage.setItem('token', idToken);
+        const response = await api.get('/auth/me', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        localStorage.setItem('user', JSON.stringify(response.data));
+        dispatch({
+          type: AUTH_ACTIONS.LOAD_USER_SUCCESS,
+          payload: response.data,
+        });
+      } catch {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        dispatch({ type: AUTH_ACTIONS.LOAD_USER_FAILURE });
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
-  // Login
   const login = async (email, password, role = null) => {
+    if (!isFirebaseConfigured || !auth) {
+      toast.error('Firebase is not configured. Add REACT_APP_FIREBASE_* environment variables.');
+      return false;
+    }
+
+    authFlowBusyRef.current = true;
     try {
       dispatch({ type: AUTH_ACTIONS.LOGIN_START });
-      
-      let endpoint = '/auth/login';
-      if (role === 'admin') {
-        endpoint = '/auth/admin-login';
-      }
-      
-      const response = await api.post(endpoint, { email, password });
-      
-      const { token, user } = response.data;
-      
-      // Check if role matches (for registration/login)
+
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const idToken = await credential.user.getIdToken();
+
+      const endpoint = role === 'admin' ? '/auth/admin-login' : '/auth/login';
+      const response = await api.post(
+        endpoint,
+        { idToken },
+        { headers: { Authorization: `Bearer ${idToken}` } }
+      );
+
+      const { user } = response.data;
+
       if (role && user.role !== role) {
+        await signOut(auth);
         toast.error(`This account is not registered as a ${role}`);
-        dispatch({
-          type: AUTH_ACTIONS.LOGIN_FAILURE,
-        });
+        dispatch({ type: AUTH_ACTIONS.LOGIN_FAILURE });
         return false;
       }
-      
-      localStorage.setItem('token', token);
+
+      localStorage.setItem('token', idToken);
       localStorage.setItem('user', JSON.stringify(user));
-      
+
       dispatch({
         type: AUTH_ACTIONS.LOGIN_SUCCESS,
-        payload: { token, user },
+        payload: { token: idToken, user },
       });
-      
+
       toast.success(`Welcome back, ${user.name}!`);
       return true;
     } catch (error) {
       console.error('Login error:', error);
-      const message = error.response?.data?.message || 'Login failed';
-      toast.error(message);
-      dispatch({
-        type: AUTH_ACTIONS.LOGIN_FAILURE,
-      });
+      if (auth.currentUser) {
+        await signOut(auth).catch(() => {});
+      }
+      toast.error(formatFirebaseError(error));
+      dispatch({ type: AUTH_ACTIONS.LOGIN_FAILURE });
       return false;
+    } finally {
+      authFlowBusyRef.current = false;
     }
   };
 
-  // Register
   const register = async (userData) => {
+    if (!isFirebaseConfigured || !auth) {
+      toast.error('Firebase is not configured. Add REACT_APP_FIREBASE_* environment variables.');
+      return false;
+    }
+
+    authFlowBusyRef.current = true;
+    let createdFirebaseUser = null;
     try {
       dispatch({ type: AUTH_ACTIONS.LOGIN_START });
-      
-      const response = await api.post('/auth/register', userData);
-      
-      const { token, user } = response.data;
-      
-      localStorage.setItem('token', token);
+
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        userData.email.trim(),
+        userData.password
+      );
+      createdFirebaseUser = credential.user;
+
+      if (userData.name) {
+        await updateFirebaseProfile(credential.user, { displayName: userData.name.trim() });
+      }
+
+      const idToken = await credential.user.getIdToken(true);
+      const response = await api.post(
+        '/auth/register',
+        {
+          name: userData.name,
+          email: userData.email,
+          role: userData.role,
+          idToken,
+        },
+        { headers: { Authorization: `Bearer ${idToken}` } }
+      );
+
+      const { user } = response.data;
+      localStorage.setItem('token', idToken);
       localStorage.setItem('user', JSON.stringify(user));
-      
+
       dispatch({
         type: AUTH_ACTIONS.LOGIN_SUCCESS,
-        payload: { token, user },
+        payload: { token: idToken, user },
       });
-      
+
       toast.success(`Welcome to Alumni Connect, ${user.name}!`);
       return true;
     } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed';
-      toast.error(message);
-      dispatch({
-        type: AUTH_ACTIONS.LOGIN_FAILURE,
-      });
+      console.error('Registration error:', error);
+      // Roll back Firebase Auth account if Supabase profile creation failed
+      if (createdFirebaseUser) {
+        await createdFirebaseUser.delete().catch(() => {});
+      }
+      toast.error(formatFirebaseError(error));
+      dispatch({ type: AUTH_ACTIONS.LOGIN_FAILURE });
+      return false;
+    } finally {
+      authFlowBusyRef.current = false;
+    }
+  };
+
+  const resetPassword = async (email) => {
+    if (!isFirebaseConfigured || !auth) {
+      toast.error('Firebase is not configured.');
+      return false;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      toast.success('Password reset email sent! Check your inbox.');
+      return true;
+    } catch (error) {
+      toast.error(formatFirebaseError(error));
       return false;
     }
   };
 
-  // Logout
-  const logout = () => {
+  const changePassword = async (currentPassword, newPassword) => {
+    if (!isFirebaseConfigured || !auth?.currentUser?.email) {
+      toast.error('No active Firebase session found');
+      return false;
+    }
+    try {
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      await updateFirebasePassword(auth.currentUser, newPassword);
+      toast.success('Password updated successfully');
+      return true;
+    } catch (error) {
+      toast.error(formatFirebaseError(error));
+      return false;
+    }
+  };
+
+  const logout = async () => {
+    if (auth) {
+      await signOut(auth).catch(() => {});
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     dispatch({ type: AUTH_ACTIONS.LOGOUT });
     toast.success('Logged out successfully');
   };
 
-  // Update profile
   const updateProfile = async (profileData) => {
     try {
       const response = await api.put('/auth/profile', profileData);
-      
       dispatch({
         type: AUTH_ACTIONS.UPDATE_PROFILE,
         payload: response.data,
       });
-      
       localStorage.setItem('user', JSON.stringify(response.data));
       toast.success('Profile updated successfully');
       return true;
@@ -268,13 +363,14 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateProfile,
+    resetPassword,
+    changePassword,
     api,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-// Hook to use auth context
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

@@ -25,12 +25,14 @@ const RoleLoginView = ({
   registerLabel = 'Create an account',
   adminNote,
 }) => {
-  const { login } = useAuth();
+  const { login, resetPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSending, setResetSending] = useState(false);
 
   const from = location.state?.from?.pathname || '/dashboard';
 
@@ -47,6 +49,18 @@ const RoleLoginView = ({
       navigate(from, { replace: true });
     }
     setIsLoading(false);
+  };
+
+  const handlePasswordReset = async (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) return;
+    setResetSending(true);
+    const ok = await resetPassword(resetEmail);
+    setResetSending(false);
+    if (ok) {
+      setShowForgotModal(false);
+      setResetEmail('');
+    }
   };
 
   return (
@@ -218,20 +232,34 @@ const RoleLoginView = ({
               </button>
             </div>
             <p className="mt-3 text-sm leading-6 text-slate-300">
-              Self-service email reset is managed through the Sardar Patel University Alumni Portal
-              administrator. Contact your department alumni coordinator to reset your account
-              credentials, or change your password anytime from <strong>Settings → Security</strong>{' '}
-              once signed in.
+              Enter your registered email address and Firebase Auth will send you a password reset link.
             </p>
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowForgotModal(false)}
-                className="rounded-xl bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25"
-              >
-                Got it
-              </button>
-            </div>
+            <form onSubmit={handlePasswordReset} className="mt-4 space-y-4">
+              <input
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder={emailPlaceholder}
+                className="w-full rounded-xl border border-white/15 bg-slate-950/80 px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:border-amber-300 focus:outline-none"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotModal(false)}
+                  className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetSending}
+                  className="rounded-xl bg-amber-300 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-200 disabled:opacity-60"
+                >
+                  {resetSending ? 'Sending...' : 'Send Reset Link'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

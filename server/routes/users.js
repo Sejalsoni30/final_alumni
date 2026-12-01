@@ -1,150 +1,140 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
-const Notification = require('../models/Notification');
-const User = require('../models/User');
-const Message = require('../models/Message');
-const Job = require('../models/Job');
-const Event = require('../models/Event');
-const MOU = require('../models/MOU');
-const Notice = require('../models/Notice');
+const { admin } = require('../config/firebaseAdmin');
+const { getSupabase } = require('../config/supabase');
+const { serializeUser, serializeUserSummary } = require('../utils/serializers');
 const { auth, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
 // @route   GET /api/users
 // @desc    Get all users (with filtering)
-// @access  Private (Admin only for all users, Alumni for students and alumni)
-router.get('/', auth, [
-  query('role').optional().isIn(['student', 'alumni', 'admin']).withMessage('Invalid role'),
-  query('graduationYear').optional().isInt({ min: 1950, max: 2030 }).withMessage('Graduation year must be valid'),
-  query('branch').optional().trim(),
-  query('school').optional().trim(),
-  query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
-  query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('Limit must be between 1 and 50')
-], async (req, res) => {
-  try {
-    const { role, page = 1, limit = 10, search, graduationYear, branch, school } = req.query;
-    
-    // Build query
-    let query = { isActive: true };
-    
-    if (role) {
-      query.role = role;
-    }
-    
-    // Non-admin users can only see students and alumni
-    if (req.user.role !== 'admin') {
-      query.role = { $in: ['student', 'alumni'] };
-    }
-    
-    // Search functionality
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { 'profile.currentCompany': { $regex: search, $options: 'i' } },
-        { 'profile.branch': { $regex: search, $options: 'i' } },
-        { 'profile.school': { $regex: search, $options: 'i' } }
-      ];
-    }
+// @access  Private
+router.get(
+  '/',
+  auth,
+  [
+    query('role').optional().isIn(['student', 'alumni', 'admin']).withMessage('Invalid role'),
+    query('graduationYear')
+      .optional({ checkFalsy: true })
+      .isInt({ min: 1950, max: 2030 })
+      .withMessage('Graduation year must be valid'),
+    query('branch').optional().trim(),
+    query('school').optional().trim(),
+    query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
+    query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('Limit must be between 1 and 50'),
+  ],
+  async (req, res) => {
+    try {
+      const { role, page = 1, limit = 10, search, graduationYear, branch, school } = req.query;
+      const pageNum = parseInt(page, 10);
+      const limitNum = parseInt(limit, 10);
+      const from = (pageNum - 1) * limitNum;
+      const to = from + limitNum - 1;
 
-    if (graduationYear) {
-      query['profile.graduationYear'] = parseInt(graduationYear, 10);
-    }
-    if (branch) {
-      query['profile.branch'] = { $regex: branch, $options: 'i' };
-    }
-    if (school) {
-      query['profile.school'] = { $regex: school, $options: 'i' };
-    }
-    
-    const skip = (page - 1) * limit;
-    
-    const users = await User.find(query)
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit));
-    
-    const total = await User.countDocuments(query);
-    
-    res.json({
-      users,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total,
-        pages: Math.ceil(total / limit)
+      const supabase = getSupabase();
+      let dbQuery = supabase
+        .from('users')
+        .select('*', { count: 'exact' })
+        .eq('is_active', true);
+
+      if (req.user.role !== 'admin') {
+        if (role && ['student', 'alumni'].includes(role)) {
+          dbQuery = dbQuery.eq('role', role);
+        } else {
+          dbQuery = dbQuery.in('role', ['student', 'alumni']);
+        }
+      } else if (role) {
+        dbQuery = dbQuery.eq('role', role);
       }
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+
+      if (search) {
+        const s = search.trim();
+        dbQuery = dbQuery.or(
+          `name.ilike.%${s}%,email.ilike.%${s}%,profile->>currentCompany.ilike.%${s}%,profile->>branch.ilike.%${s}%,profile->>school.ilike.%${s}%`
+        );
+      }
+
+      if (graduationYear) {
+        dbQuery = dbQuery.eq('profile->>graduationYear', String(graduationYear));
+      }
+      if (branch) {
+        dbQuery = dbQuery.ilike('profile->>branch', `%${branch}%`);
+      }
+      if (school) {
+        dbQuery = dbQuery.ilike('profile->>school', `%${school}%`);
+      }
+
+      const { data, count, error } = await dbQuery
+        .order('created_at', { ascending: false })
+        .range(from, to);
+
+      if (error) {
+        console.error('Fetch users error:', error);
+        return res.status(500).json({ message: 'Server error' });
+      }
+
+      const total = count || 0;
+      res.json({
+        users: (data || []).map(serializeUser),
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total,
+          pages: Math.ceil(total / limitNum),
+        },
+      });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: 'Server error' });
+    }
   }
-});
+);
 
 // @route   GET /api/users/stats
 // @desc    Get user statistics
 // @access  Private (Admin only)
 router.get('/stats', auth, authorize('admin'), async (req, res) => {
   try {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const supabase = getSupabase();
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-    // Total active users by role
-    const roleStats = await User.aggregate([
-      { $match: { isActive: true } },
-      {
-        $group: {
-          _id: '$role',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
+    const { data: activeUsers, error } = await supabase
+      .from('users')
+      .select('role, last_login, created_at')
+      .eq('is_active', true);
 
-    // Recently logged in users by role (last 30 days)
-    const recentRoleStats = await User.aggregate([
-      { $match: { 
-        isActive: true,
-        lastLogin: { $gte: thirtyDaysAgo }
-      } },
-      {
-        $group: {
-          _id: '$role',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
+    if (error) {
+      console.error('Stats error:', error);
+      return res.status(500).json({ message: 'Server error' });
+    }
 
-    const totalUsers = await User.countDocuments({ isActive: true });
-    const recentUsers = await User.countDocuments({
-      isActive: true,
-      createdAt: { $gte: thirtyDaysAgo }
-    });
-    const activeSessions = await User.countDocuments({
-      isActive: true,
-      lastLogin: { $gte: thirtyDaysAgo }
-    });
-
-    // Format response for frontend
+    const rows = activeUsers || [];
     const roleMap = { student: 0, alumni: 0, admin: 0 };
     const recentRoleMap = { student: 0, alumni: 0, admin: 0 };
+    let recentUsers = 0;
+    let activeSessions = 0;
 
-    roleStats.forEach(stat => {
-      roleMap[stat._id] = stat.count;
+    rows.forEach((u) => {
+      if (roleMap[u.role] !== undefined) roleMap[u.role] += 1;
+      if (u.created_at >= thirtyDaysAgo) recentUsers += 1;
+      if (u.last_login && u.last_login >= thirtyDaysAgo) {
+        activeSessions += 1;
+        if (recentRoleMap[u.role] !== undefined) recentRoleMap[u.role] += 1;
+      }
     });
-    recentRoleStats.forEach(stat => {
-      recentRoleMap[stat._id] = stat.count;
-    });
+
+    const roleStats = Object.entries(roleMap)
+      .filter(([, count]) => count > 0)
+      .map(([role, count]) => ({ _id: role, count }));
 
     res.json({
-      totalUsers,
+      totalUsers: rows.length,
       recentUsers,
       activeSessions,
-      roleStats, // [{ _id: 'student', count: X }, ...]
+      roleStats,
       roleCounts: roleMap,
-      recentRoleCounts: recentRoleMap
+      recentRoleCounts: recentRoleMap,
     });
   } catch (error) {
     console.error('Stats error:', error);
@@ -158,107 +148,44 @@ router.get('/stats', auth, authorize('admin'), async (req, res) => {
 router.get('/activity/logins', auth, authorize('admin'), async (req, res) => {
   try {
     const { page = 1, limit = 20, role = '', days = 30 } = req.query;
-    
-    const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    
-    let query = {
-      isActive: true,
-      lastLogin: { $gte: startDate }
-    };
-    
+    const pageNum = parseInt(page, 10);
+    const limitNum = parseInt(limit, 10);
+    const from = (pageNum - 1) * limitNum;
+    const to = from + limitNum - 1;
+    const startDate = new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000).toISOString();
+
+    const supabase = getSupabase();
+    let dbQuery = supabase
+      .from('users')
+      .select('id, name, email, role, last_login, created_at, profile', { count: 'exact' })
+      .eq('is_active', true)
+      .gte('last_login', startDate);
+
     if (role && ['student', 'alumni'].includes(role)) {
-      query.role = role;
+      dbQuery = dbQuery.eq('role', role);
     }
-    
-    const skip = (page - 1) * limit;
-    
-    const users = await User.find(query)
-      .select('name email role lastLogin createdAt profile.currentCompany profile.branch')
-      .sort({ lastLogin: -1 })
-      .skip(skip)
-      .limit(parseInt(limit));
-    
-    const total = await User.countDocuments(query);
-    
+
+    const { data, count, error } = await dbQuery
+      .order('last_login', { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      console.error('Login activity error:', error);
+      return res.status(500).json({ message: 'Server error' });
+    }
+
+    const total = count || 0;
     res.json({
-      logins: users,
+      logins: (data || []).map(serializeUser),
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / limit)
-      }
+        pages: Math.ceil(total / limitNum),
+      },
     });
   } catch (error) {
     console.error('Login activity error:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-
-// @route   POST /api/users/:id/connect
-// @desc    Send connection request (student -> alumni)
-// @access  Private
-router.post('/:id/connect', auth, [
-  body('message').optional().trim().notEmpty().withMessage('Message cannot be empty if provided')
-], async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
-    const targetId = req.params.id;
-    const { message } = req.body;
-
-    if (req.user.role !== 'student') {
-      return res.status(403).json({ message: 'Only students can send connection requests' });
-    }
-
-    const targetUser = await User.findById(targetId).select('role isActive');
-    if (!targetUser || targetUser.role !== 'alumni') {
-      return res.status(400).json({ message: 'Can only connect with alumni' });
-    }
-
-    if (!targetUser.isActive) {
-      return res.status(400).json({ message: 'Target user is not active' });
-    }
-
-    // Check if already connected or pending
-    const existingConnection = req.user.connections?.find(conn => 
-      conn.user.toString() === targetId && 
-      ['pending', 'accepted'].includes(conn.status)
-    );
-
-    if (existingConnection) {
-      return res.status(400).json({ message: 'Connection request already exists or accepted' });
-    }
-
-    // Add connection to student
-    req.user.connections = req.user.connections || [];
-    req.user.connections.push({
-      user: targetId,
-      status: 'pending',
-      requestedAt: new Date(),
-      ...(message && { note: message })
-    });
-    await req.user.save();
-
-    // Create notification for alumni
-    await Notification.create({
-      title: 'Connection Request',
-      message: `${req.user.name} wants to connect with you${message ? `: ${message}` : ''}`,
-      type: 'connection_request',
-      recipient: targetId,
-      sender: req.user._id,
-      relatedEntity: 'connection',
-      relatedEntityId: req.user._id, // student's ID
-      actionUrl: `/profile/${req.user._id}`,
-      priority: 'medium'
-    });
-
-    res.status(201).json({ message: 'Connection request sent' });
-  } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -268,15 +195,28 @@ router.post('/:id/connect', auth, [
 // @access  Private
 router.get('/connections', auth, async (req, res) => {
   try {
-    const User = require('../models/User');
-    await User.populate(req.user, { path: 'connections.user', select: 'name role profile.avatar currentCompany' });
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from('connections')
+      .select(
+        'id, requester_id, recipient_id, status, requested_at, accepted_at, requester:users!connections_requester_id_fkey(id, name, email, role, profile), recipient:users!connections_recipient_id_fkey(id, name, email, role, profile)'
+      )
+      .or(`requester_id.eq.${req.user._id},recipient_id.eq.${req.user._id}`);
 
-    const connections = (req.user.connections || []).map(conn => ({
-      user: conn.user,
-      status: conn.status,
-      requestedAt: conn.requestedAt,
-      acceptedAt: conn.acceptedAt
-    }));
+    if (error) {
+      console.error('Get connections error:', error);
+      return res.status(500).json({ message: 'Server error' });
+    }
+
+    const connections = (data || []).map((row) => {
+      const otherUser = row.requester_id === req.user._id ? row.recipient : row.requester;
+      return {
+        user: serializeUserSummary(otherUser),
+        status: row.status,
+        requestedAt: row.requested_at,
+        acceptedAt: row.accepted_at,
+      };
+    });
 
     res.json({ connections });
   } catch (error) {
@@ -286,43 +226,129 @@ router.get('/connections', auth, async (req, res) => {
 });
 
 // @route   GET /api/users/connections/pending
-// @desc    Get pending connection requests for alumni (students who sent requests to this alumni)
+// @desc    Get pending connection requests for alumni
 // @access  Private (alumni)
 router.get('/connections/pending', auth, authorize('alumni'), async (req, res) => {
   try {
-    const User = require('../models/User');
-    
-    // Find all students who have a pending connection to this alumni
-    const students = await User.find({
-      role: 'student',
-      isActive: true,
-      'connections.user': req.user._id,
-      'connections.status': 'pending'
-    }).select('name email profile branch graduationYear skills connections');
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from('connections')
+      .select(
+        'id, requester_id, status, note, requested_at, requester:users!connections_requester_id_fkey(id, name, email, role, profile, is_active)'
+      )
+      .eq('recipient_id', req.user._id)
+      .eq('status', 'pending')
+      .order('requested_at', { ascending: false });
 
-    const pendingRequests = students.map(student => {
-      const connection = student.connections.find(
-        conn => conn.user.toString() === req.user._id.toString() && conn.status === 'pending'
-      );
-      return {
-        _id: student._id,
-        student: {
-          _id: student._id,
-          name: student.name,
-          email: student.email,
-          profile: student.profile
-        },
-        requestedAt: connection?.requestedAt,
-        note: connection?.note || ''
-      };
-    });
+    if (error) {
+      console.error('Pending connections error:', error);
+      return res.status(500).json({ message: 'Server error' });
+    }
 
-    res.json({ requests: pendingRequests });
+    const requests = (data || [])
+      .filter((row) => row.requester && row.requester.is_active !== false)
+      .map((row) => ({
+        _id: row.requester.id,
+        student: serializeUserSummary(row.requester),
+        requestedAt: row.requested_at,
+        note: row.note || '',
+      }));
+
+    res.json({ requests });
   } catch (error) {
     console.error('Pending connections error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
+
+// @route   POST /api/users/:id/connect
+// @desc    Send connection request (student -> alumni)
+// @access  Private
+router.post(
+  '/:id/connect',
+  auth,
+  [body('message').optional().trim().notEmpty().withMessage('Message cannot be empty if provided')],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      if (req.user.role !== 'student') {
+        return res.status(403).json({ message: 'Only students can send connection requests' });
+      }
+
+      const targetId = req.params.id;
+      const { message } = req.body;
+      const supabase = getSupabase();
+
+      const { data: targetUser } = await supabase
+        .from('users')
+        .select('id, role, is_active')
+        .eq('id', targetId)
+        .maybeSingle();
+
+      if (!targetUser || targetUser.role !== 'alumni') {
+        return res.status(400).json({ message: 'Can only connect with alumni' });
+      }
+      if (!targetUser.is_active) {
+        return res.status(400).json({ message: 'Target user is not active' });
+      }
+
+      const { data: existing } = await supabase
+        .from('connections')
+        .select('id, status')
+        .eq('requester_id', req.user._id)
+        .eq('recipient_id', targetId)
+        .maybeSingle();
+
+      if (existing && ['pending', 'accepted'].includes(existing.status)) {
+        return res.status(400).json({ message: 'Connection request already exists or accepted' });
+      }
+
+      if (existing) {
+        await supabase
+          .from('connections')
+          .update({
+            status: 'pending',
+            note: message || '',
+            requested_at: new Date().toISOString(),
+            accepted_at: null,
+          })
+          .eq('id', existing.id);
+      } else {
+        const { error: insertErr } = await supabase.from('connections').insert({
+          requester_id: req.user._id,
+          recipient_id: targetId,
+          status: 'pending',
+          note: message || '',
+        });
+        if (insertErr) {
+          console.error('Create connection error:', insertErr);
+          return res.status(500).json({ message: 'Server error' });
+        }
+      }
+
+      await supabase.from('notifications').insert({
+        title: 'Connection Request',
+        message: `${req.user.name} wants to connect with you${message ? `: ${message}` : ''}`,
+        type: 'connection_request',
+        recipient_id: targetId,
+        sender_id: req.user._id,
+        related_entity: 'connection',
+        related_entity_id: req.user._id,
+        action_url: `/connections`,
+        priority: 'medium',
+      });
+
+      res.status(201).json({ message: 'Connection request sent' });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: 'Server error' });
+    }
+  }
+);
 
 // @route   GET /api/users/:id/connection-status
 // @desc    Get connection status with specific user
@@ -330,18 +356,24 @@ router.get('/connections/pending', auth, authorize('alumni'), async (req, res) =
 router.get('/:id/connection-status', auth, async (req, res) => {
   try {
     const targetId = req.params.id;
-    const connection = (req.user.connections || []).find(
-      conn => conn.user.toString() === targetId
-    );
+    const supabase = getSupabase();
+
+    const { data: connection } = await supabase
+      .from('connections')
+      .select('status, requested_at, accepted_at')
+      .or(
+        `and(requester_id.eq.${req.user._id},recipient_id.eq.${targetId}),and(requester_id.eq.${targetId},recipient_id.eq.${req.user._id})`
+      )
+      .maybeSingle();
 
     if (!connection) {
       return res.json({ status: 'none' });
     }
 
-    res.json({ 
+    res.json({
       status: connection.status,
-      requestedAt: connection.requestedAt,
-      acceptedAt: connection.acceptedAt 
+      requestedAt: connection.requested_at,
+      acceptedAt: connection.accepted_at,
     });
   } catch (error) {
     console.error(error);
@@ -352,139 +384,130 @@ router.get('/:id/connection-status', auth, async (req, res) => {
 // @route   PUT /api/users/connections/:targetId/accept
 // @desc    Accept/reject connection request (alumni only)
 // @access  Private (alumni)
-router.put('/connections/:targetId/accept', auth, authorize('alumni'), [
-  body('status').isIn(['accepted', 'rejected']).withMessage('Status must be accepted or rejected')
-], async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
-    const { status } = req.body;
-    const targetId = req.params.targetId; // student ID
-
-    const studentUser = await User.findById(targetId);
-    if (!studentUser || studentUser.role !== 'student') {
-      return res.status(400).json({ message: 'Invalid student' });
-    }
-
-    // Find connection in student's connections
-    const connectionIndex = studentUser.connections?.findIndex(
-      conn => conn.user.toString() === req.user._id.toString() && conn.status === 'pending'
-    );
-
-    if (connectionIndex === -1) {
-      return res.status(400).json({ message: 'No pending connection request found' });
-    }
-
-    // Update status
-    studentUser.connections[connectionIndex].status = status;
-    if (status === 'accepted') {
-      studentUser.connections[connectionIndex].acceptedAt = new Date();
-    }
-    await studentUser.save();
-
-    // Also add/update connection in alumni's connections array (bidirectional)
-    if (status === 'accepted') {
-      const alumniUser = await User.findById(req.user._id);
-      const existingAlumniConn = alumniUser.connections?.find(
-        conn => conn.user.toString() === targetId
-      );
-      if (!existingAlumniConn) {
-        alumniUser.connections = alumniUser.connections || [];
-        alumniUser.connections.push({
-          user: targetId,
-          status: 'accepted',
-          requestedAt: studentUser.connections[connectionIndex].requestedAt,
-          acceptedAt: new Date()
-        });
-        await alumniUser.save();
+router.put(
+  '/connections/:targetId/accept',
+  auth,
+  authorize('alumni'),
+  [body('status').isIn(['accepted', 'rejected']).withMessage('Status must be accepted or rejected')],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
       }
+
+      const { status } = req.body;
+      const targetId = req.params.targetId;
+      const supabase = getSupabase();
+
+      const { data: pendingConn } = await supabase
+        .from('connections')
+        .select('id')
+        .eq('requester_id', targetId)
+        .eq('recipient_id', req.user._id)
+        .eq('status', 'pending')
+        .maybeSingle();
+
+      if (!pendingConn) {
+        return res.status(400).json({ message: 'No pending connection request found' });
+      }
+
+      const { error: updateError } = await supabase
+        .from('connections')
+        .update({
+          status,
+          accepted_at: status === 'accepted' ? new Date().toISOString() : null,
+        })
+        .eq('id', pendingConn.id);
+
+      if (updateError) {
+        console.error('Accept connection error:', updateError);
+        return res.status(500).json({ message: 'Server error' });
+      }
+
+      await supabase.from('notifications').insert({
+        title: status === 'accepted' ? 'Connection Accepted' : 'Connection Rejected',
+        message: `${req.user.name} ${status === 'accepted' ? 'accepted' : 'rejected'} your connection request`,
+        type: status === 'accepted' ? 'success' : 'info',
+        recipient_id: targetId,
+        sender_id: req.user._id,
+        related_entity: 'connection',
+        related_entity_id: req.user._id,
+        action_url: `/alumni`,
+        priority: 'medium',
+      });
+
+      res.json({ message: `Connection ${status}` });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: 'Server error' });
     }
-
-    // Create notification for student
-    await Notification.create({
-      title: status === 'accepted' ? 'Connection Accepted' : 'Connection Rejected',
-      message: `${req.user.name} ${status === 'accepted' ? 'accepted' : 'rejected'} your connection request`,
-      type: status === 'accepted' ? 'success' : 'info',
-      recipient: targetId,
-      sender: req.user._id,
-      relatedEntity: 'connection',
-      relatedEntityId: req.user._id,
-      actionUrl: `/profile/${req.user._id}`,
-      priority: 'medium'
-    });
-
-    res.json({ message: `Connection ${status}` });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
   }
-});
+);
+
+// @route   PUT /api/users/password
+// @desc    Update password in Firebase Auth via Firebase Admin
+// @access  Private
+router.put(
+  '/password',
+  auth,
+  [
+    body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters'),
+    body('confirmPassword').custom((value, { req }) => {
+      if (value !== req.body.newPassword) {
+        throw new Error('Passwords do not match');
+      }
+      return true;
+    }),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      if (!req.user.firebaseUid) {
+        return res.status(400).json({ message: 'Firebase account not linked' });
+      }
+
+      await admin.auth().updateUser(req.user.firebaseUid, {
+        password: req.body.newPassword,
+      });
+
+      res.json({ message: 'Password updated successfully' });
+    } catch (error) {
+      console.error('Password update error:', error);
+      res.status(500).json({ message: 'Failed to update password' });
+    }
+  }
+);
 
 // @route   GET /api/users/:id
 // @desc    Get user by ID
 // @access  Private
 router.get('/:id', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('-password');
-    
-    if (!user) {
+    const supabase = getSupabase();
+    const { data: userRow, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (error || !userRow) {
       return res.status(404).json({ message: 'User not found' });
     }
-    
-    // Check permissions
-    if (req.user.role !== 'admin' && 
-        req.user._id.toString() !== user._id.toString() && 
-        user.role === 'admin') {
+
+    if (
+      req.user.role !== 'admin' &&
+      req.user._id !== userRow.id &&
+      userRow.role === 'admin'
+    ) {
       return res.status(403).json({ message: 'Access denied' });
     }
-    
-    res.json(user);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
 
-// @route   PUT /api/users/password
-// @desc    Change user password
-// @access  Private
-router.put('/password', auth, [
-  body('currentPassword').notEmpty().withMessage('Current password is required'),
-  body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters'),
-  body('confirmPassword').custom((value, { req }) => {
-    if (value !== req.body.newPassword) {
-      throw new Error('Passwords do not match');
-    }
-    return true;
-  })
-], async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-
-    const { currentPassword, newPassword } = req.body;
-
-    const user = await User.findById(req.user._id);
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    // Verify current password
-    const isMatch = await user.comparePassword(currentPassword.trim());
-    if (!isMatch) {
-      return res.status(400).json({ message: 'Current password is incorrect' });
-    }
-
-    // Hash new password
-    user.password = newPassword;
-    await user.save();
-
-    res.json({ message: 'Password updated successfully' });
+    res.json(serializeUser(userRow));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
@@ -494,72 +517,103 @@ router.put('/password', auth, [
 // @route   PUT /api/users/:id
 // @desc    Update user (Admin only)
 // @access  Private (Admin only)
-router.put('/:id', auth, authorize('admin'), [
-  body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
-  body('email').optional().isEmail().normalizeEmail().withMessage('Please enter a valid email'),
-  body('role').optional().isIn(['student', 'alumni', 'admin']).withMessage('Invalid role'),
-  body('isActive').optional().isBoolean().withMessage('isActive must be a boolean')
-], async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
+router.put(
+  '/:id',
+  auth,
+  authorize('admin'),
+  [
+    body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
+    body('email').optional().isEmail().normalizeEmail().withMessage('Please enter a valid email'),
+    body('role').optional().isIn(['student', 'alumni', 'admin']).withMessage('Invalid role'),
+    body('isActive').optional().isBoolean().withMessage('isActive must be a boolean'),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      const supabase = getSupabase();
+      const { data: existing } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', req.params.id)
+        .maybeSingle();
+
+      if (!existing) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      const { name, email, role, isActive, profile } = req.body;
+      const updates = {};
+      if (name) updates.name = name;
+      if (email) updates.email = email;
+      if (role) updates.role = role;
+      if (isActive !== undefined) updates.is_active = isActive;
+      if (profile) updates.profile = { ...(existing.profile || {}), ...profile };
+
+      const { data: updated, error } = await supabase
+        .from('users')
+        .update(updates)
+        .eq('id', req.params.id)
+        .select('*')
+        .single();
+
+      if (error) {
+        console.error('Admin update user error:', error);
+        return res.status(500).json({ message: 'Server error' });
+      }
+
+      // Sync activation / displayName to Firebase Auth if linked
+      if (existing.firebase_uid && admin.apps.length > 0) {
+        try {
+          await admin.auth().updateUser(existing.firebase_uid, {
+            ...(name ? { displayName: name } : {}),
+            ...(isActive !== undefined ? { disabled: !isActive } : {}),
+          });
+        } catch (fbErr) {
+          console.warn('Firebase user sync warning:', fbErr.message);
+        }
+      }
+
+      res.json(serializeUser(updated));
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: 'Server error' });
     }
-    
-    const user = await User.findById(req.params.id);
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
-    // Update fields
-    const { name, email, role, isActive, profile } = req.body;
-    
-    if (name) user.name = name;
-    if (email) user.email = email;
-    if (role) user.role = role;
-    if (isActive !== undefined) user.isActive = isActive;
-    if (profile) user.profile = { ...user.profile, ...profile };
-    
-    await user.save();
-    
-    res.json(user.getProfile());
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
   }
-});
+);
 
 // @route   DELETE /api/users/:id
 // @desc    Delete user permanently (Admin only)
 // @access  Private (Admin only)
 router.delete('/:id', auth, authorize('admin'), async (req, res) => {
   try {
-    const userId = req.params.id;
-    const user = await User.findById(userId);
-    if (!user) {
+    const supabase = getSupabase();
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('id, firebase_uid')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (!userRow) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // Cascade delete related data
-    await Message.deleteMany({ $or: [{ sender: userId }, { recipient: userId }] });
-    await Notification.deleteMany({ $or: [{ sender: userId }, { recipient: userId }] });
+    const { error } = await supabase.from('users').delete().eq('id', req.params.id);
+    if (error) {
+      console.error('Delete user error:', error);
+      return res.status(500).json({ message: 'Server error' });
+    }
 
-    // Delete jobs posted by user and remove user from other jobs' applications
-    await Job.deleteMany({ postedBy: userId });
-    await Job.updateMany({ 'applications.user': userId }, { $pull: { applications: { user: userId } } });
-
-    // Delete events organized by user and remove user from other events' attendees
-    await Event.deleteMany({ organizedBy: userId });
-    await Event.updateMany({ 'attendees.user': userId }, { $pull: { attendees: { user: userId } } });
-
-    await MOU.deleteMany({ addedBy: userId });
-    await Notice.deleteMany({ author: userId });
-
-    // Remove user from connections of other users
-    await User.updateMany({ 'connections.user': userId }, { $pull: { connections: { user: userId } } });
-
-    // Permanently delete user
-    await User.findByIdAndDelete(userId);
+    if (userRow.firebase_uid && admin.apps.length > 0) {
+      try {
+        await admin.auth().deleteUser(userRow.firebase_uid);
+      } catch (fbErr) {
+        console.warn('Firebase delete user warning:', fbErr.message);
+      }
+    }
 
     res.json({ message: 'User deleted permanently' });
   } catch (error) {

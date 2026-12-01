@@ -4,14 +4,14 @@
 
 # 🎓 Sardar Patel University — Alumni Connect
 
-**A full-stack MERN alumni networking, mentorship, career, and institutional MOU portal.**
+**A full-stack Alumni Networking, Mentorship, Career, and Institutional MOU Portal powered by React, Express, Firebase Auth, and Supabase.**
 
 [![React 18](https://img.shields.io/badge/Frontend-React_18-2563eb?style=for-the-badge&logo=react&logoColor=white)](#-tech-stack)
 [![Node.js 26](https://img.shields.io/badge/Node.js-26.x-16a34a?style=for-the-badge&logo=node.js&logoColor=white)](#-quick-start)
-[![Express.js](https://img.shields.io/badge/Backend-Express.js-0f172a?style=for-the-badge&logo=express&logoColor=white)](#-api-reference)
-[![MongoDB](https://img.shields.io/badge/Database-MongoDB-15803d?style=for-the-badge&logo=mongodb&logoColor=white)](#-environment-setup)
+[![Firebase Auth](https://img.shields.io/badge/Auth-Firebase-f59e0b?style=for-the-badge&logo=firebase&logoColor=white)](#-environment-setup)
+[![Supabase](https://img.shields.io/badge/Database-Supabase-10b981?style=for-the-badge&logo=supabase&logoColor=white)](#-environment-setup)
 [![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind_CSS-0284c7?style=for-the-badge&logo=tailwindcss&logoColor=white)](#-highlights)
-[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](#-license)
+[![License: MIT](https://img.shields.io/badge/License-MIT-6366f1?style=for-the-badge)](#-license)
 
 [Overview](#-overview) •
 [Architecture](#-architecture) •
@@ -59,10 +59,12 @@
 
 ```mermaid
 flowchart LR
-    U["Browser (Light / Dark Mode)"] -->|"HTTPS · SPA Routes (client/vercel.json)"| FE["React 18 Frontend (Vercel / Port 3002)"]
-    FE -->|"Axios + JWT Bearer (/api/*)"| BE["Express.js API (Render / Railway / Port 5000)"]
-    BE -->|"Mongoose ODM"| DB[("MongoDB Atlas / Local 27017")]
-    BE -->|"Multer Static Assets (/api/uploads)"| UP["Avatar Uploads"]
+    U["Browser (Light / Dark Mode)"] -->|"Email/Password Sign-In & Reset"| FB["Firebase Authentication"]
+    U -->|"HTTPS · SPA Routes (client/vercel.json)"| FE["React 18 Frontend (Vercel / Port 3002)"]
+    FE -->|"Axios + Firebase ID Token (/api/*)"| BE["Express.js API (Render / Railway / Port 5000)"]
+    BE -->|"Verify ID Token"| FBA["Firebase Admin SDK"]
+    BE -->|"PostgreSQL Queries"| SB[("Supabase Database (supabase/schema.sql)")]
+    BE -->|"Avatar Uploads"| SBS["Supabase Storage (avatars bucket)"]
 ```
 
 ---
@@ -81,9 +83,10 @@ flowchart LR
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React 18, React Router v6, Tailwind CSS, Lucide Icons, React Hook Form, Axios, React Hot Toast |
-| **Backend** | Node.js, Express.js, Mongoose, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `cors`, `express-rate-limit`, `multer` |
-| **Database** | MongoDB (Local `27017` or MongoDB Atlas) |
+| **Frontend** | React 18, React Router v6, Tailwind CSS, Lucide Icons, React Hook Form, Axios, Firebase Web SDK |
+| **Backend** | Node.js, Express.js, Firebase Admin SDK, `@supabase/supabase-js`, `helmet`, `cors`, `express-rate-limit`, `multer` |
+| **Database & Storage** | Supabase (PostgreSQL + `avatars` Storage bucket, schema in `supabase/schema.sql`) |
+| **Authentication** | Firebase Authentication (Email/Password login, registration, password reset) |
 | **Hosting** | Vercel (Frontend `client/`) + Render / Railway (Backend `server/`) |
 
 ---
@@ -92,7 +95,8 @@ flowchart LR
 
 ### Prerequisites
 - **Node.js** `26.x` (or compatible LTS) & **npm**
-- **MongoDB** running locally on `localhost:27017` or a **MongoDB Atlas** cluster URI
+- A **Firebase** project (Email/Password Authentication enabled)
+- A **Supabase** project (run `supabase/schema.sql` in the SQL Editor)
 
 <details>
 <summary><b>Step 1 — Clone & Install Dependencies</b></summary>
@@ -108,22 +112,31 @@ npm run install-all
 </details>
 
 <details id="environment-setup">
-<summary><b>Step 2 — Environment Setup (<code>server/.env</code> &amp; <code>client</code>)</b></summary>
+<summary><b>Step 2 — Database Schema &amp; Environment Setup (<code>supabase/schema.sql</code>, <code>server/.env</code>, <code>client/.env</code>)</b></summary>
 
-Create `server/.env` (never commit real secrets to a public repo):
-
+1. Paste and run [`supabase/schema.sql`](supabase/schema.sql) in the **Supabase SQL Editor** (creates all tables and the public `avatars` storage bucket).
+2. Copy `server/.env.example` to `server/.env`:
 ```env
 PORT=5000
-MONGODB_URI=mongodb://localhost:27017/alumni_portal
-JWT_SECRET=replace_with_a_strong_random_secret
 NODE_ENV=development
 ALLOWED_ORIGINS=http://localhost:3002
+
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+
+FIREBASE_PROJECT_ID=your_firebase_project_id
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@your_firebase_project_id.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY\n-----END PRIVATE KEY-----\n"
 ```
 
-For split-origin production (e.g., Vercel frontend + Render backend), set on the frontend host:
-
+3. Copy `client/.env.example` to `client/.env`:
 ```env
-REACT_APP_API_URL=https://your-backend-service.onrender.com/api
+REACT_APP_FIREBASE_API_KEY=your_firebase_web_api_key
+REACT_APP_FIREBASE_AUTH_DOMAIN=your_project_id.firebaseapp.com
+REACT_APP_FIREBASE_PROJECT_ID=your_firebase_project_id
+REACT_APP_FIREBASE_STORAGE_BUCKET=your_project_id.firebasestorage.app
+REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
+REACT_APP_FIREBASE_APP_ID=your_firebase_app_id
 ```
 
 </details>
@@ -222,23 +235,24 @@ final_alumni/
 - [x] `client/vercel.json` added for React Router SPA rewrites
 - [x] `node_modules/` excluded in `.gitignore` so Linux CI builds install cleanly
 - [x] `server/server.js` configured with `trust proxy` and cross-origin resource headers
-- [ ] MongoDB Atlas URI & strong `JWT_SECRET` set on backend host
-- [ ] `REACT_APP_API_URL` set on Vercel and `ALLOWED_ORIGINS` set on backend host
+- [ ] Run `supabase/schema.sql` in Supabase SQL Editor and set `SUPABASE_*` + `FIREBASE_*` on backend host
+- [ ] Set `REACT_APP_API_URL` and `REACT_APP_FIREBASE_*` on Vercel, and `ALLOWED_ORIGINS` on backend host
 
 <details>
 <summary><b>Deploy Frontend on Vercel + Backend on Render/Railway</b></summary>
 
-1. **Database (MongoDB Atlas)**: Create a free M0 cluster, allow `0.0.0.0/0` in Network Access, and copy your `mongodb+srv://...` connection string.
-2. **Backend (Render / Railway)**:
+1. **Database & Storage (Supabase)**: Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor (creates all tables and the `avatars` bucket).
+2. **Authentication (Firebase)**: Enable Email/Password sign-in in Firebase Authentication and generate a Service Account private key.
+3. **Backend (Render / Railway)**:
    - **Root Directory**: `server`
    - **Build Command**: `npm install`
    - **Start Command**: `npm start`
-   - **Env Vars**: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `ALLOWED_ORIGINS=https://your-app.vercel.app`
-3. **Frontend (Vercel)**:
+   - **Env Vars**: `NODE_ENV=production`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `ALLOWED_ORIGINS=https://your-app.vercel.app`
+4. **Frontend (Vercel)**:
    - **Root Directory**: `client`
    - **Framework Preset**: `Create React App` (`npm run build`, output `build`)
    - **Node.js Version**: `26.x`
-   - **Env Var**: `REACT_APP_API_URL=https://your-backend.onrender.com/api`
+   - **Env Vars**: `REACT_APP_API_URL=https://your-backend.onrender.com/api` and all `REACT_APP_FIREBASE_*` keys
 
 </details>
 
@@ -253,7 +267,7 @@ final_alumni/
 | :--- | :--- |
 | `Permission denied` (`exit 126`) on Vercel | Never commit `node_modules` from Windows; keep `**/node_modules/` in `.gitignore` so Vercel runs a fresh Linux `npm install`. |
 | `Found invalid or discontinued Node.js Version: "18.x"` | Set `"engines": { "node": "26.x" }` in `client/package.json` and Vercel Project Settings. |
-| `MongooseServerSelectionError: ECONNREFUSED 127.0.0.1:27017` | Start local MongoDB service or set `MONGODB_URI` in `server/.env` to your MongoDB Atlas URI. |
+| `Supabase is not configured` / `Firebase Admin is not configured` | Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env` and fill in your Supabase & Firebase credentials. |
 | `CORS policy does not allow access` in production | Add your exact Vercel domain (e.g. `https://final-alumni.vercel.app`) to `ALLOWED_ORIGINS` on the backend. |
 
 </details>
