@@ -1,617 +1,414 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { Calendar, Search, Edit, Trash2, Eye, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Calendar, Edit3, Eye, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  SearchFilterBar,
+  Select,
+  SkeletonTable,
+  Table,
+  Textarea,
+} from '../../components/ui';
+
+const EMPTY_EVENT = {
+  title: '',
+  description: '',
+  date: '',
+  time: '11:00',
+  duration: 60,
+  location: '',
+  type: 'seminar',
+  mode: 'offline',
+  maxParticipants: 100,
+  registrationDeadline: '',
+  registrationLink: '',
+};
 
 const EventManagement = () => {
   const { api } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showModal, setShowModal] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [filter, setFilter] = useState({
-    type: '',
-    mode: '',
-    status: ''
-  });
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    date: '',
-    time: '',
-    duration: 60,
-    location: '',
-    type: 'seminar',
-    mode: 'offline',
-    maxParticipants: 100,
-    registrationDeadline: '',
-    registrationLink: '',
-    targetAudience: ['all'],
-    agenda: [{ time: '', activity: '', speaker: '' }],
-    report: ''
-  });
+  const [filter, setFilter] = useState({ type: '', mode: '' });
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formData, setFormData] = useState(EMPTY_EVENT);
+  const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const fetchEvents = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const params = new URLSearchParams();
-      if (searchTerm) params.append('search', searchTerm);
+      const params = new URLSearchParams({ limit: '100' });
       if (filter.type) params.append('type', filter.type);
       if (filter.mode) params.append('mode', filter.mode);
-      if (filter.status) params.append('status', filter.status);
-      
-      const response = await api.get(`/events?${params.toString()}&limit=50`);
-      setEvents(response.data.events);
-    } catch (error) {
-      console.error('Failed to fetch events:', error);
+      const res = await api.get(`/events?${params.toString()}`);
+      setEvents(res.data?.events || []);
+    } catch (err) {
+      console.error('Failed to fetch events:', err);
+      setError('Unable to load events.');
     } finally {
       setLoading(false);
     }
-  }, [api, searchTerm, filter]);
+  }, [api, filter.mode, filter.type]);
 
   useEffect(() => {
     fetchEvents();
   }, [fetchEvents]);
 
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({
-      ...formData,
-      [name]: name === 'duration' || name === 'maxParticipants' ? parseInt(value) : value
-    });
-  };
-
-  const handleCreateEvent = async (e) => {
-    e.preventDefault();
-    
-    if (!formData.title || !formData.description || !formData.date || !formData.time || 
-        !formData.location || !formData.registrationDeadline) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        ...formData,
-        targetAudience: formData.targetAudience.length ? formData.targetAudience : ['all']
-      };
-      await api.post('/events', payload);
-      toast.success('Event created successfully!');
-      setFormData({
-        title: '',
-        description: '',
-        date: '',
-        time: '',
-        duration: 60,
-        location: '',
-        type: 'seminar',
-        mode: 'offline',
-        maxParticipants: 100,
-        registrationDeadline: '',
-        registrationLink: '',
-        targetAudience: ['all'],
-        agenda: [{ time: '', activity: '', speaker: '' }],
-        report: ''
-      });
-      setShowModal(false);
-      fetchEvents();
-    } catch (error) {
-      console.error('Failed to create event:', error);
-      toast.error(error.response?.data?.message || 'Failed to create event');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleAgendaChange = (index, field, value) => {
-    const updatedAgenda = formData.agenda.map((item, idx) => 
-      idx === index ? { ...item, [field]: value } : item
+  const filteredEvents = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter(
+      (ev) =>
+        ev.title?.toLowerCase().includes(q) || ev.location?.toLowerCase().includes(q)
     );
-    setFormData({ ...formData, agenda: updatedAgenda });
+  }, [events, searchTerm]);
+
+  const openCreate = () => {
+    setEditingId(null);
+    setFormData(EMPTY_EVENT);
+    setModalOpen(true);
   };
 
-  const addAgendaItem = () => {
+  const openEdit = (ev) => {
+    setEditingId(ev._id);
     setFormData({
-      ...formData,
-      agenda: [...formData.agenda, { time: '', activity: '', speaker: '' }]
+      title: ev.title || '',
+      description: ev.description || '',
+      date: ev.date ? ev.date.slice(0, 10) : '',
+      time: ev.time || '11:00',
+      duration: ev.duration || 60,
+      location: ev.location || '',
+      type: ev.type || 'seminar',
+      mode: ev.mode || 'offline',
+      maxParticipants: ev.maxParticipants || 100,
+      registrationDeadline: ev.registrationDeadline
+        ? ev.registrationDeadline.slice(0, 10)
+        : '',
+      registrationLink: ev.registrationLink || '',
     });
+    setModalOpen(true);
   };
 
-  const removeAgendaItem = (index) => {
-    setFormData({
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    const payload = {
       ...formData,
-      agenda: formData.agenda.filter((_, idx) => idx !== index)
-    });
-  };
+      duration: Number(formData.duration),
+      maxParticipants: Number(formData.maxParticipants),
+      targetAudience: ['all'],
+    };
 
-  const handleAudienceChange = (e) => {
-    setFormData({
-      ...formData,
-      targetAudience: [e.target.value]
-    });
-  };
-
-  const handleDelete = async (eventId) => {
-    if (!window.confirm('Are you sure you want to delete this event?')) return;
-    
     try {
-      await api.delete(`/events/${eventId}`);
-      setEvents(events.filter(event => event._id !== eventId));
-      toast.success('Event deleted successfully');
-    } catch (error) {
-      console.error('Failed to delete event:', error);
+      if (editingId) {
+        await api.put(`/events/${editingId}`, payload);
+        toast.success('Event updated');
+      } else {
+        await api.post('/events', payload);
+        toast.success('Event created');
+      }
+      setModalOpen(false);
+      await fetchEvents();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save event');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await api.delete(`/events/${deleteTarget._id}`);
+      toast.success('Event deleted');
+      setDeleteTarget(null);
+      await fetchEvents();
+    } catch {
       toast.error('Failed to delete event');
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  const columns = [
+    {
+      key: 'title',
+      header: 'Event',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-zinc-900 dark:text-zinc-100">{row.title}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">{row.location}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'schedule',
+      header: 'Date & Time',
+      render: (row) => (
+        <span className="text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
+          {row.date ? new Date(row.date).toLocaleDateString() : '—'} · {row.time || ''}
+        </span>
+      ),
+    },
+    {
+      key: 'mode',
+      header: 'Mode',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <Badge variant="neutral">{row.type}</Badge>
+          <Badge variant="neutral">{row.mode}</Badge>
+        </div>
+      ),
+    },
+    {
+      key: 'rsvps',
+      header: 'RSVPs',
+      render: (row) => (
+        <span className="tabular-nums text-xs text-zinc-600 dark:text-zinc-400">
+          {row.currentParticipants || 0} / {row.maxParticipants || '∞'}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <Link to={`/events/${row._id}`}>
+            <Button variant="ghost" size="sm" aria-label={`View ${row.title}`}>
+              <Eye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Edit ${row.title}`}
+            onClick={() => openEdit(row)}
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Delete ${row.title}`}
+            onClick={() => setDeleteTarget(row)}
+          >
+            <Trash2 className="h-3.5 w-3.5 text-red-500" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Event Management</h1>
-        <p className="page-description">Manage all events in the system</p>
-      </div>
-
-      {/* Search and Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search events by title, location, or description..."
-                className="input pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-          <select
-            className="input"
-            value={filter.type}
-            onChange={(e) => setFilter({...filter, type: e.target.value})}
-          >
-            <option value="">All Types</option>
-            <option value="seminar">Seminar</option>
-            <option value="workshop">Workshop</option>
-            <option value="webinar">Webinar</option>
-            <option value="meetup">Meetup</option>
-            <option value="meeting">Meeting</option>
-            <option value="conference">Conference</option>
-            <option value="networking">Networking</option>
-          </select>
-          <select
-            className="input"
-            value={filter.mode}
-            onChange={(e) => setFilter({...filter, mode: e.target.value})}
-          >
-            <option value="">All Modes</option>
-            <option value="online">Online</option>
-            <option value="offline">Offline</option>
-            <option value="hybrid">Hybrid</option>
-          </select>
-          <select
-            className="input"
-            value={filter.status}
-            onChange={(e) => setFilter({...filter, status: e.target.value})}
-          >
-            <option value="">All Status</option>
-            <option value="upcoming">Upcoming</option>
-            <option value="past">Past</option>
-            <option value="all">All</option>
-          </select>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Content Management
+          </p>
+          <h1 className="mt-1 page-title">Events & Reunions</h1>
+          <p className="page-description">
+            Schedule seminars, workshops, webinars, and campus reunions.
+          </p>
         </div>
-      </div>
-
-      {/* Add New Event Button */}
-      <div className="flex justify-end">
-        <button 
-          onClick={() => setShowModal(true)}
-          className="btn btn-primary"
+        <Button
+          variant="primary"
+          size="sm"
+          leftIcon={<Plus className="h-3.5 w-3.5" />}
+          onClick={openCreate}
         >
-          <Plus className="w-4 h-4 mr-2" />
-          Add New Event
-        </button>
+          New Event
+        </Button>
       </div>
 
-      {/* Events Table */}
-      <div className="card overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Event
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Date & Time
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Attendees
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {events.map((event) => (
-              <tr key={event._id}>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{event.title}</div>
-                    <div className="text-xs text-gray-500 line-clamp-1">{event.description}</div>
-                    <div className="text-xs text-gray-400">{event.location}</div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-900">
-                    {new Date(event.date).toLocaleDateString()}
-                  </div>
-                  <div className="text-xs text-gray-500">{event.time}</div>
-                  <div className="text-xs text-gray-400">{event.duration} minutes</div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-900">
-                    {event.currentParticipants}/{event.maxParticipants}
-                  </div>
-                  <div className="text-xs text-gray-500">registered</div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    event.isCompleted ? 'bg-gray-100 text-gray-800' :
-                    new Date(event.date) > new Date() ? 'bg-green-100 text-green-800' :
-                    'bg-red-100 text-red-800'
-                  }`}>
-                    {event.isCompleted ? 'Completed' :
-                     new Date(event.date) > new Date() ? 'Upcoming' :
-                     'Past'}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                  <div className="flex items-center space-x-2">
-                    <Link
-                      to={`/events/${event._id}`}
-                      className="btn btn-secondary btn-sm"
-                    >
-                      <Eye className="w-3 h-3 mr-1" />
-                      View
-                    </Link>
-                    <button className="btn btn-secondary btn-sm">
-                      <Edit className="w-3 h-3 mr-1" />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(event._id)}
-                      className="btn btn-error btn-sm"
-                    >
-                      <Trash2 className="w-3 h-3 mr-1" />
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search events by title or venue..."
+        hasActiveFilters={Boolean(searchTerm || filter.type || filter.mode)}
+        onClear={() => {
+          setSearchTerm('');
+          setFilter({ type: '', mode: '' });
+        }}
+        filters={
+          <>
+            <Select
+              aria-label="Filter by type"
+              value={filter.type}
+              onChange={(e) => setFilter((p) => ({ ...p, type: e.target.value }))}
+              className="sm:w-36"
+            >
+              <option value="">All types</option>
+              <option value="seminar">Seminar</option>
+              <option value="workshop">Workshop</option>
+              <option value="webinar">Webinar</option>
+              <option value="meetup">Meetup</option>
+              <option value="conference">Conference</option>
+              <option value="networking">Networking</option>
+            </Select>
+            <Select
+              aria-label="Filter by mode"
+              value={filter.mode}
+              onChange={(e) => setFilter((p) => ({ ...p, mode: e.target.value }))}
+              className="sm:w-32"
+            >
+              <option value="">All modes</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+              <option value="hybrid">Hybrid</option>
+            </Select>
+          </>
+        }
+      />
 
-      {events.length === 0 && (
-        <div className="text-center py-12">
-          <Calendar className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No events found</h3>
-          <p className="text-gray-500">Try adjusting your search or filters</p>
-        </div>
+      {loading ? (
+        <SkeletonTable rows={5} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={fetchEvents} />
+      ) : filteredEvents.length === 0 ? (
+        <EmptyState
+          icon={Calendar}
+          title="No events found"
+          description="Create an event or adjust your filters."
+        />
+      ) : (
+        <Table columns={columns} rows={filteredEvents} />
       )}
 
-      {/* Create Event Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900">Add New Event</h2>
-              <button
-                onClick={() => setShowModal(false)}
-                className="text-gray-500 hover:text-gray-700"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateEvent} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Event Title *
-                  </label>
-                  <input
-                    type="text"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="e.g., Career Summit 2026"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Event Type *
-                  </label>
-                  <select
-                    name="type"
-                    value={formData.type}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  >
-                    <option value="seminar">Seminar</option>
-                    <option value="workshop">Workshop</option>
-                    <option value="webinar">Webinar</option>
-                    <option value="meetup">Meetup</option>
-                    <option value="meeting">Meeting</option>
-                    <option value="conference">Conference</option>
-                    <option value="networking">Networking</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Event Mode *
-                  </label>
-                  <select
-                    name="mode"
-                    value={formData.mode}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  >
-                    <option value="online">Online</option>
-                    <option value="offline">Offline</option>
-                    <option value="hybrid">Hybrid</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Location *
-                  </label>
-                  <input
-                    type="text"
-                    name="location"
-                    value={formData.location}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="e.g., Auditorium A, Building 1"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Event Date *
-                  </label>
-                  <input
-                    type="date"
-                    name="date"
-                    value={formData.date}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Event Time *
-                  </label>
-                  <input
-                    type="time"
-                    name="time"
-                    value={formData.time}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Duration (minutes) *
-                  </label>
-                  <input
-                    type="number"
-                    name="duration"
-                    value={formData.duration}
-                    onChange={handleInputChange}
-                    className="input"
-                    min="15"
-                    max="480"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Max Participants
-                  </label>
-                  <input
-                    type="number"
-                    name="maxParticipants"
-                    value={formData.maxParticipants}
-                    onChange={handleInputChange}
-                    className="input"
-                    min="1"
-                    max="1000"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Registration Deadline *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    name="registrationDeadline"
-                    value={formData.registrationDeadline}
-                    onChange={handleInputChange}
-                    className="input"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Registration Link
-                  </label>
-                  <input
-                    type="url"
-                    name="registrationLink"
-                    value={formData.registrationLink}
-                    onChange={handleInputChange}
-                    className="input"
-                    placeholder="https://..."
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-900 mb-2">
-                    Target Audience
-                  </label>
-                  <select
-                    name="targetAudience"
-                    value={formData.targetAudience[0]}
-                    onChange={handleAudienceChange}
-                    className="input"
-                  >
-                    <option value="all">All</option>
-                    <option value="student">Students</option>
-                    <option value="alumni">Alumni</option>
-                    <option value="admin">Admins</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-gray-900">Agenda Items</h3>
-                  <button
-                    type="button"
-                    onClick={addAgendaItem}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    Add Item
-                  </button>
-                </div>
-                {formData.agenda.map((item, index) => (
-                  <div key={index} className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 border rounded-lg bg-gray-50">
-                    <div>
-                      <label className="form-label">Time</label>
-                      <input
-                        type="time"
-                        value={item.time}
-                        onChange={(e) => handleAgendaChange(index, 'time', e.target.value)}
-                        className="input"
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label">Activity</label>
-                      <input
-                        type="text"
-                        value={item.activity}
-                        onChange={(e) => handleAgendaChange(index, 'activity', e.target.value)}
-                        className="input"
-                        placeholder="Activity name"
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label">Speaker</label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={item.speaker}
-                          onChange={(e) => handleAgendaChange(index, 'speaker', e.target.value)}
-                          className="input"
-                          placeholder="Speaker name"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeAgendaItem(index)}
-                          className="btn btn-error btn-sm"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Meeting Report
-                </label>
-                <textarea
-                  name="report"
-                  value={formData.report}
-                  onChange={handleInputChange}
-                  className="input"
-                  rows="4"
-                  placeholder="Write summary or report for this meeting"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Description *
-                </label>
-                <textarea
-                  name="description"
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  className="input"
-                  rows="4"
-                  placeholder="Event description..."
-                  required
-                />
-              </div>
-
-              <div className="flex gap-3 justify-end pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="btn btn-secondary"
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Creating...' : 'Create Event'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit Event' : 'Create Event'}
+        size="lg"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Event title"
+              required
+              value={formData.title}
+              onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
+            />
+            <Input
+              label="Location / Stream link"
+              required
+              value={formData.location}
+              onChange={(e) => setFormData((p) => ({ ...p, location: e.target.value }))}
+            />
           </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Input
+              label="Date"
+              type="date"
+              required
+              value={formData.date}
+              onChange={(e) => setFormData((p) => ({ ...p, date: e.target.value }))}
+            />
+            <Input
+              label="Time (HH:MM)"
+              type="time"
+              required
+              value={formData.time}
+              onChange={(e) => setFormData((p) => ({ ...p, time: e.target.value }))}
+            />
+            <Input
+              label="Duration (mins)"
+              type="number"
+              min={15}
+              max={480}
+              required
+              value={formData.duration}
+              onChange={(e) => setFormData((p) => ({ ...p, duration: e.target.value }))}
+            />
+            <Input
+              label="Max attendees"
+              type="number"
+              min={1}
+              max={1000}
+              required
+              value={formData.maxParticipants}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, maxParticipants: e.target.value }))
+              }
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Select
+              label="Type"
+              value={formData.type}
+              onChange={(e) => setFormData((p) => ({ ...p, type: e.target.value }))}
+            >
+              <option value="seminar">Seminar</option>
+              <option value="workshop">Workshop</option>
+              <option value="webinar">Webinar</option>
+              <option value="meetup">Meetup</option>
+              <option value="conference">Conference</option>
+              <option value="networking">Networking</option>
+            </Select>
+            <Select
+              label="Mode"
+              value={formData.mode}
+              onChange={(e) => setFormData((p) => ({ ...p, mode: e.target.value }))}
+            >
+              <option value="offline">Offline</option>
+              <option value="online">Online</option>
+              <option value="hybrid">Hybrid</option>
+            </Select>
+            <Input
+              label="Registration deadline"
+              type="date"
+              required
+              value={formData.registrationDeadline}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, registrationDeadline: e.target.value }))
+              }
+            />
+          </div>
+          <Textarea
+            label="Description"
+            required
+            rows={4}
+            value={formData.description}
+            onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editingId ? 'Save changes' : 'Create event'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete event?"
+        description={`Remove "${deleteTarget?.title}" permanently.`}
+        size="sm"
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" onClick={confirmDelete}>
+            Delete
+          </Button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

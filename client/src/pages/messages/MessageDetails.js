@@ -1,247 +1,283 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { ArrowLeft, CheckCheck, Send } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { MessageSquare, ArrowLeft, User, Clock, Reply, Trash2, Send } from 'lucide-react';
+import { Avatar, Button, Card, EmptyState, ErrorState, SkeletonCard } from '../../components/ui';
 
 const MessageDetails = () => {
   const { id, userId } = useParams();
-  const navigate = useNavigate();
   const { api, user } = useAuth();
   const [message, setMessage] = useState(null);
   const [conversation, setConversation] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
+  const scrollRef = useRef(null);
 
-  const fetchMessage = useCallback(async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const response = await api.get(`/messages/${id}`);
-      setMessage(response.data);
-    } catch (error) {
-      console.error('Failed to fetch message:', error);
+      if (userId) {
+        const res = await api.get(`/messages/conversation/${userId}`);
+        setConversation(res.data);
+      } else {
+        const res = await api.get(`/messages/${id}`);
+        setMessage(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to load conversation:', err);
+      setError('Unable to load conversation thread.');
     } finally {
       setLoading(false);
     }
-  }, [api, id]);
-
-  const fetchConversation = useCallback(async () => {
-    try {
-      const response = await api.get(`/messages/conversation/${userId}`);
-      setConversation(response.data);
-    } catch (error) {
-      console.error('Failed to fetch conversation:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [api, userId]);
+  }, [api, id, userId]);
 
   useEffect(() => {
-    if (userId) {
-      fetchConversation();
-    } else {
-      fetchMessage();
-    }
-  }, [fetchConversation, fetchMessage, userId]);
+    loadData();
+  }, [loadData]);
 
-  const handleReply = async () => {
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [conversation?.messages?.length, message?.replies?.length]);
+
+  const handleSendReply = async (e) => {
+    e?.preventDefault();
     if (!replyText.trim()) return;
 
     setSending(true);
     try {
-      const endpoint = userId ? `/messages/${id}/reply` : `/messages/${id}/reply`;
-      await api.post(endpoint, { content: replyText });
-      setReplyText('');
       if (userId) {
-        fetchConversation();
+        const lastMsg = conversation?.messages?.[conversation.messages.length - 1];
+        await api.post('/messages', {
+          recipient: userId,
+          subject: lastMsg?.subject || '1-on-1 Mentorship',
+          content: replyText.trim(),
+        });
       } else {
-        fetchMessage();
+        await api.post(`/messages/${id}/reply`, { content: replyText.trim() });
       }
-    } catch (error) {
-      console.error('Failed to send reply:', error);
-      alert('Failed to send reply');
+      setReplyText('');
+      await loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to send message');
     } finally {
       setSending(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  if (loading) return <SkeletonCard />;
+  if (error) return <ErrorState message={error} onRetry={loadData} />;
 
   if (userId && conversation) {
+    const otherUser = conversation.otherUser || {};
+    const messages = conversation.messages || [];
+
     return (
-      <div className="space-y-6">
-        <div className="flex items-center">
-          <Link to="/messages" className="inline-flex items-center text-gray-600 hover:text-gray-900 mr-4">
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Back to Messages
-          </Link>
-          <div>
-            <h1 className="page-title">Conversation with {conversation.otherUser.name}</h1>
-            <p className="page-description">{conversation.otherUser.currentCompany}</p>
-          </div>
-        </div>
+      <div className="space-y-4">
+        <Link
+          to="/messages"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Back to Messages
+        </Link>
 
-        <div className="card">
-          <div className="space-y-4 max-h-96 overflow-y-auto">
-            {conversation.messages.map((msg) => (
-              <div
-                key={msg._id}
-                className={`flex ${msg.sender._id === user._id ? 'justify-end' : 'justify-start'}`}
-              >
-                <div className={`max-w-xs lg:max-w-md px-4 py-2 rounded-lg ${
-                  msg.sender._id === user._id
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 text-gray-900'
-                }`}>
-                  <p className="text-sm">{msg.content}</p>
-                  <p className={`text-xs mt-1 ${
-                    msg.sender._id === user._id ? 'text-primary-200' : 'text-gray-500'
-                  }`}>
-                    {new Date(msg.createdAt).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="border-t border-gray-200 pt-4 mt-4">
-            <div className="flex space-x-2">
-              <input
-                type="text"
-                placeholder="Type your reply..."
-                className="input flex-1"
-                value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleReply()}
-              />
-              <button
-                onClick={handleReply}
-                disabled={sending || !replyText.trim()}
-                className="btn btn-primary btn-sm"
-              >
-                {sending ? (
-                  <LoadingSpinner size="small" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-              </button>
+        <Card padding="p-0" className="overflow-hidden">
+          <div className="flex items-center gap-3 border-b border-zinc-200 dark:border-zinc-800 px-5 py-4">
+            <Avatar src={otherUser.profile?.avatar} name={otherUser.name} size="md" />
+            <div>
+              <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                {otherUser.name || 'Conversation'}
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {otherUser.profile?.jobTitle || otherUser.role || 'Member'}
+                {otherUser.profile?.currentCompany
+                  ? ` · ${otherUser.profile.currentCompany}`
+                  : ''}
+              </p>
             </div>
           </div>
-        </div>
+
+          <div
+            ref={scrollRef}
+            className="h-[420px] overflow-y-auto p-5 space-y-3 bg-zinc-50/50 dark:bg-zinc-950/40"
+          >
+            {messages.length === 0 ? (
+              <EmptyState
+                title="No messages yet"
+                description={`Start a 1-on-1 conversation with ${otherUser.name || 'this member'}.`}
+              />
+            ) : (
+              messages.map((msg) => {
+                const isMine = String(msg.sender?._id || msg.sender) === String(user?._id);
+                return (
+                  <div
+                    key={msg._id}
+                    className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[78%] rounded-xl px-4 py-2.5 text-sm ${
+                        isMine
+                          ? 'bg-accent-600 text-white'
+                          : 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      <p className="whitespace-pre-line">{msg.content}</p>
+                      <div
+                        className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                          isMine ? 'text-blue-100' : 'text-zinc-400'
+                        }`}
+                      >
+                        <span>
+                          {new Date(msg.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {isMine && (
+                          <CheckCheck
+                            className={`h-3 w-3 ${msg.isRead ? 'text-white' : 'opacity-60'}`}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <form
+            onSubmit={handleSendReply}
+            className="flex items-center gap-2 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4"
+          >
+            <input
+              type="text"
+              placeholder="Write a message..."
+              className="input flex-1"
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              loading={sending}
+              disabled={!replyText.trim()}
+              rightIcon={<Send className="h-3.5 w-3.5" />}
+            >
+              Send
+            </Button>
+          </form>
+        </Card>
       </div>
     );
   }
 
   if (!message) {
     return (
-      <div className="text-center py-12">
-        <h3 className="text-lg font-medium text-gray-900 mb-2">Message not found</h3>
-        <Link to="/messages" className="btn btn-primary">
-          Back to Messages
-        </Link>
-      </div>
+      <EmptyState
+        title="Message not found"
+        description="This message thread may have been deleted."
+        action={
+          <Link to="/messages">
+            <Button variant="primary" size="sm">
+              Back to Messages
+            </Button>
+          </Link>
+        }
+      />
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center">
-        <Link to="/messages" className="inline-flex items-center text-gray-600 hover:text-gray-900 mr-4">
-          <ArrowLeft className="w-4 h-4 mr-1" />
-          Back to Messages
-        </Link>
-        <div>
-          <h1 className="page-title">{message.subject}</h1>
-          <p className="page-description">
-            {message.sender._id === user._id ? `To: ${message.recipient.name}` : `From: ${message.sender.name}`}
-          </p>
-        </div>
-      </div>
+  const peer =
+    String(message.sender?._id) === String(user?._id) ? message.recipient : message.sender;
 
-      <div className="card">
-        <div className="border-b border-gray-200 pb-4">
-          <div className="flex items-center justify-between">
+  return (
+    <div className="space-y-4">
+      <Link
+        to="/messages"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+        Back to Messages
+      </Link>
+
+      <Card padding="p-6">
+        <div className="flex items-start justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+          <div className="flex items-center gap-3">
+            <Avatar src={peer?.profile?.avatar} name={peer?.name} size="md" />
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 mb-2">{message.subject}</h2>
-              <div className="flex items-center space-x-4 text-sm text-gray-500">
-                <span className="flex items-center">
-                  <User className="w-4 h-4 mr-1" />
-                  {message.sender._id === user._id ? `To: ${message.recipient.name}` : `From: ${message.sender.name}`}
-                </span>
-                <span className="flex items-center">
-                  <Clock className="w-4 h-4 mr-1" />
-                  {new Date(message.createdAt).toLocaleString()}
-                </span>
-                <span className={`badge ${
-                  message.priority === 'low' ? 'badge-secondary' :
-                  message.priority === 'medium' ? 'badge-primary' :
-                  message.priority === 'high' ? 'badge-warning' :
-                  'badge-secondary'
-                }`}>
-                  {message.priority}
-                </span>
-              </div>
+              <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                {message.subject}
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                With {peer?.name} · {new Date(message.createdAt).toLocaleString()}
+              </p>
             </div>
           </div>
+          {peer?._id && (
+            <Link to={`/messages/conversation/${peer._id}`}>
+              <Button variant="secondary" size="sm">
+                Full 1-on-1 Chat
+              </Button>
+            </Link>
+          )}
         </div>
 
-        <div className="py-6">
-          <div className="prose max-w-none">
-            <p className="text-gray-700 whitespace-pre-wrap">{message.content}</p>
-          </div>
+        <div className="mt-5 space-y-4">
+          <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+            {message.content}
+          </p>
 
-          {message.attachments && message.attachments.length > 0 && (
-            <div className="mt-6">
-              <h3 className="text-md font-semibold text-gray-900 mb-3">Attachments</h3>
-              <div className="space-y-2">
-                {message.attachments.map((attachment, index) => (
-                  <div key={index} className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg">
-                    <div className="w-8 h-8 bg-gray-200 rounded flex items-center justify-center">
-                      <MessageSquare className="w-4 h-4 text-gray-500" />
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-900">{attachment.filename}</p>
-                      <p className="text-xs text-gray-500">
-                        {(attachment.size / 1024).toFixed(1)} KB
-                      </p>
-                    </div>
-                    <a
-                      href={attachment.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-secondary btn-sm"
-                    >
-                      Download
-                    </a>
+          {message.replies?.length > 0 && (
+            <div className="space-y-3 border-t border-zinc-200 dark:border-zinc-800 pt-4">
+              {message.replies.map((rep, idx) => (
+                <div
+                  key={rep._id || idx}
+                  className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5"
+                >
+                  <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                      {rep.sender?.name || 'Member'}
+                    </span>
+                    <span>{new Date(rep.createdAt).toLocaleString()}</span>
                   </div>
-                ))}
-              </div>
+                  <p className="mt-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+                    {rep.content}
+                  </p>
+                </div>
+              ))}
             </div>
           )}
         </div>
 
-        <div className="border-t border-gray-200 pt-4">
-          <div className="flex space-x-3">
-            <button
-              onClick={() => navigate(`/messages/conversation/${message.sender._id === user._id ? message.recipient._id : message.sender._id}`)}
-              className="btn btn-primary btn-sm"
-            >
-              <Reply className="w-4 h-4 mr-2" />
-              Reply
-            </button>
-            <button className="btn btn-secondary btn-sm" onClick={() => {/* TODO: delete implementation */}}>
-              <Trash2 className="w-4 h-4 mr-2" />
-              Delete
-            </button>
-          </div>
-        </div>
-      </div>
+        <form
+          onSubmit={handleSendReply}
+          className="mt-6 flex items-center gap-2 border-t border-zinc-200 dark:border-zinc-800 pt-4"
+        >
+          <input
+            type="text"
+            placeholder="Write a reply..."
+            className="input flex-1"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            loading={sending}
+            disabled={!replyText.trim()}
+            rightIcon={<Send className="h-3.5 w-3.5" />}
+          >
+            Reply
+          </Button>
+        </form>
+      </Card>
     </div>
   );
 };

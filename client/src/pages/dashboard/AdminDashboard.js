@@ -1,301 +1,346 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { useNotifications } from '../../contexts/NotificationContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { RecentNotificationsCard } from '../../components/DashboardFeedCards';
 import {
-  Users,
-  Briefcase,
-  FileText,
-  Calendar,
-  BookOpen,
-  UserCheck,
-  Shield,
-  AlertTriangle,
-  BarChart3,
   Activity,
+  BarChart3,
+  BookOpen,
+  Briefcase,
+  Calendar,
+  FileText,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { Badge, Button, Card, ErrorState, SkeletonCard } from '../../components/ui';
+
+/**
+ * Minimal horizontal distribution bar helper (pure CSS/SVG, zero heavy chart deps).
+ */
+const DistributionRow = ({ label, value, total }) => {
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-zinc-700 dark:text-zinc-300">{label}</span>
+        <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+          {value} ({pct}%)
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div
+          className="h-full bg-accent-600 dark:bg-accent-500 transition-all duration-300"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+};
 
 const AdminDashboard = () => {
-  const { user, api } = useAuth();
-  const { notifications } = useNotifications();
-
+  const { api } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalStudents: 0,
     totalAlumni: 0,
     totalAdmins: 0,
+    activeJobs: 0,
     totalJobs: 0,
     totalMOUs: 0,
-    totalEvents: 0,
+    activeMOUs: 0,
+    upcomingEvents: 0,
     totalNotices: 0,
+    pendingVerifications: 0,
     recentUsers: 0,
-    activeSessions: 0,
-    pendingApplications: 0,
-    activeStudents: 0,
-    activeAlumni: 0,
   });
 
-  const [recentActivities, setRecentActivities] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const fetchDashboardData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const [usersRes, jobsRes, mouRes, eventsRes, noticesRes] = await Promise.allSettled([
-        api.get('/users/stats'),
-        api.get('/jobs?limit=1'),
-        api.get('/mou/stats'),
-        api.get('/events?limit=1'),
-        api.get('/notices/stats'),
-      ]);
+      const [usersRes, usersListRes, jobsRes, mouRes, eventsRes, noticesRes] =
+        await Promise.allSettled([
+          api.get('/users/stats'),
+          api.get('/users?limit=100'),
+          api.get('/jobs/stats'),
+          api.get('/mou/stats'),
+          api.get('/events/stats'),
+          api.get('/notices/stats'),
+        ]);
 
       if (usersRes.status === 'rejected') {
-        console.error('Failed to fetch user stats:', usersRes.reason);
-        setError('Failed to load dashboard statistics.');
+        setError('Failed to load administrator statistics.');
         return;
       }
 
-      const userStats = usersRes.value.data || {};
-      const roleStats = userStats.roleStats || [];
-
-      const totalUsers = userStats.totalUsers || 0;
-      const recentUsers = userStats.recentUsers || 0;
-      const activeSessions = userStats.activeSessions || 0;
-      const studentsCount = roleStats.find((r) => r._id === 'student')?.count || 0;
-      const alumniCount = roleStats.find((r) => r._id === 'alumni')?.count || 0;
-      const adminsCount = roleStats.find((r) => r._id === 'admin')?.count || 0;
-
-      let pendingApplications = 0;
-      try {
-        const jobsAll = await api.get('/jobs?limit=100');
-        pendingApplications = (jobsAll.data.jobs || []).reduce(
-          (sum, job) => sum + (job.applications || []).filter((a) => a.status === 'pending').length,
-          0
-        );
-      } catch (e) {
-        console.warn('Failed to fetch jobs for pending applications', e);
-      }
+      const uStats = usersRes.value.data || {};
+      const roles = uStats.roleStats || [];
+      const allUsers =
+        usersListRes.status === 'fulfilled' ? usersListRes.value.data?.users || [] : [];
+      const pendingVerifications = allUsers.filter(
+        (u) => u.role !== 'admin' && !u.profile?.isVerified
+      ).length;
 
       setStats({
-        totalUsers,
-        totalStudents: studentsCount,
-        totalAlumni: alumniCount,
-        totalAdmins: adminsCount,
-        totalJobs: jobsRes.status === 'fulfilled' ? jobsRes.value.data.pagination?.total || 0 : 0,
-        totalMOUs: mouRes.status === 'fulfilled' ? mouRes.value.data.totalMOUs || 0 : 0,
-        totalEvents: eventsRes.status === 'fulfilled' ? eventsRes.value.data.pagination?.total || 0 : 0,
-        totalNotices: noticesRes.status === 'fulfilled' ? noticesRes.value.data.totalNotices || 0 : 0,
-        recentUsers,
-        activeSessions,
-        pendingApplications,
-        activeStudents: userStats.recentRoleCounts?.student || 0,
-        activeAlumni: userStats.recentRoleCounts?.alumni || 0,
+        totalUsers: uStats.totalUsers || 0,
+        totalStudents: roles.find((r) => r._id === 'student')?.count || 0,
+        totalAlumni: roles.find((r) => r._id === 'alumni')?.count || 0,
+        totalAdmins: roles.find((r) => r._id === 'admin')?.count || 0,
+        recentUsers: uStats.recentUsers || 0,
+        pendingVerifications,
+        activeJobs:
+          jobsRes.status === 'fulfilled' ? jobsRes.value.data?.activeJobs || 0 : 0,
+        totalJobs:
+          jobsRes.status === 'fulfilled' ? jobsRes.value.data?.totalJobs || 0 : 0,
+        totalMOUs:
+          mouRes.status === 'fulfilled' ? mouRes.value.data?.totalMOUs || 0 : 0,
+        activeMOUs:
+          mouRes.status === 'fulfilled' ? mouRes.value.data?.activeMOUs || 0 : 0,
+        upcomingEvents:
+          eventsRes.status === 'fulfilled' ? eventsRes.value.data?.upcomingEvents || 0 : 0,
+        totalNotices:
+          noticesRes.status === 'fulfilled' ? noticesRes.value.data?.totalNotices || 0 : 0,
       });
-
-      setRecentActivities(notifications.slice(0, 5));
     } catch (err) {
-      console.error(err);
-      setError('Failed to load dashboard data.');
+      console.error('Admin dashboard error:', err);
+      setError('Unable to load admin overview.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [api, notifications]);
+  }, [api]);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
+    loadDashboard();
+  }, [loadDashboard]);
 
-  if (isLoading) {
+  if (loading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <LoadingSpinner size="large" />
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
       </div>
     );
   }
 
   if (error) {
-    return (
-      <div className="card p-8 text-center">
-        <AlertTriangle className="w-14 h-14 text-error-500 mx-auto mb-4" />
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
-          Failed to load dashboard
-        </h2>
-        <p className="text-slate-600 dark:text-slate-400 mb-6">{error}</p>
-        <button type="button" onClick={fetchDashboardData} className="btn btn-primary">
-          Retry
-        </button>
-      </div>
-    );
+    return <ErrorState message={error} onRetry={loadDashboard} />;
   }
 
-  const statCards = [
-    {
-      label: 'Total Users',
-      value: stats.totalUsers,
-      to: '/admin/users',
-      icon: Users,
-      iconClass: 'bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300',
-    },
-    {
-      label: 'Total Jobs',
-      value: stats.totalJobs,
-      to: '/admin/jobs',
-      icon: Briefcase,
-      iconClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300',
-    },
-    {
-      label: 'Total MOUs',
-      value: stats.totalMOUs,
-      to: '/admin/mou',
-      icon: FileText,
-      iconClass: 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-300',
-    },
-    {
-      label: 'Events & Notices',
-      value: stats.totalEvents + stats.totalNotices,
-      to: '/admin/events',
-      icon: Calendar,
-      iconClass: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300',
-    },
-  ];
-
-  const adminActions = [
-    { label: 'Manage Users', to: '/admin/users', icon: Users },
-    { label: 'Manage Jobs', to: '/admin/jobs', icon: Briefcase },
-    { label: 'Manage MOUs', to: '/admin/mou', icon: FileText },
-    { label: 'Manage Events', to: '/admin/events', icon: Calendar },
-    { label: 'Manage Notices', to: '/admin/notices', icon: BookOpen },
-    { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
-    { label: 'Login Activity', to: '/admin/logins', icon: Activity },
-  ];
+  const contentTotal = Math.max(
+    1,
+    stats.activeJobs + stats.activeMOUs + stats.upcomingEvents + stats.totalNotices
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-violet-700 via-indigo-700 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-soft-lg">
-        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-72 h-72 bg-white/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-200">
-              Sardar Patel University · Admin Control Center
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Administration
+          </p>
+          <h1 className="mt-1 page-title">Portal Overview</h1>
+          <p className="page-description">
+            Monitor community growth, member verifications, jobs, MOUs, and campus schedules.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/admin/analytics">
+            <Button variant="secondary" size="sm" leftIcon={<BarChart3 className="h-3.5 w-3.5" />}>
+              Full Analytics
+            </Button>
+          </Link>
+          <Link to="/admin/users">
+            <Button variant="primary" size="sm" leftIcon={<Users className="h-3.5 w-3.5" />}>
+              Manage Users
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* 6 Overview Metric Cards */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Total Students</span>
+            <Users className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.totalStudents}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            Across {stats.totalUsers} registered users
+          </p>
+        </Card>
+
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Total Alumni</span>
+            <Users className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.totalAlumni}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            +{stats.recentUsers} new this month
+          </p>
+        </Card>
+
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Pending Verifications</span>
+            <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <p className="text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+              {stats.pendingVerifications}
             </p>
-            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Welcome, {user?.name || 'Administrator'}
-            </h1>
-            <p className="mt-1 text-indigo-100/90 text-sm sm:text-base">
-              Oversee users, job postings, MOUs, campus events, notices, and security activity.
-            </p>
+            {stats.pendingVerifications > 0 && <Badge variant="warning">Review</Badge>}
           </div>
+          <Link
+            to="/admin/users"
+            className="mt-1 inline-block text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+          >
+            Open verification queue
+          </Link>
+        </Card>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-md">
-              <p className="text-[11px] uppercase tracking-wider text-indigo-100">New (30d)</p>
-              <p className="mt-1 text-xl font-bold text-white">{stats.recentUsers}</p>
-            </div>
-            <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-md">
-              <p className="text-[11px] uppercase tracking-wider text-indigo-100">Sessions</p>
-              <p className="mt-1 text-xl font-bold text-white">{stats.activeSessions}</p>
-            </div>
-            <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-md">
-              <p className="text-[11px] uppercase tracking-wider text-indigo-100">Pending Apps</p>
-              <p className="mt-1 text-xl font-bold text-white">{stats.pendingApplications}</p>
-            </div>
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Active Jobs</span>
+            <Briefcase className="h-4 w-4" strokeWidth={1.75} />
           </div>
-        </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.activeJobs}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.totalJobs} total listings
+          </p>
+        </Card>
+
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Active MOUs</span>
+            <FileText className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.activeMOUs}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.totalMOUs} total agreements
+          </p>
+        </Card>
+
+        <Card padding="p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Upcoming Events</span>
+            <Calendar className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {stats.upcomingEvents}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {stats.totalNotices} published notices
+          </p>
+        </Card>
       </div>
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link key={item.label} to={item.to} className="card group p-5 hover:-translate-y-0.5">
-              <div className="flex items-center">
-                <div className={`p-3 rounded-xl transition-colors duration-300 shadow-sm ${item.iconClass}`}>
-                  <Icon className="w-6 h-6" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{item.label}</p>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                    {item.value}
-                  </p>
-                </div>
-              </div>
-            </Link>
-          );
-        })}
+      {/* Minimal Distribution Charts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Community Composition
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Breakdown of registered portal members by role.
+          </p>
+          <div className="mt-5 space-y-4">
+            <DistributionRow
+              label="Students"
+              value={stats.totalStudents}
+              total={stats.totalUsers}
+            />
+            <DistributionRow
+              label="Alumni"
+              value={stats.totalAlumni}
+              total={stats.totalUsers}
+            />
+            <DistributionRow
+              label="Administrators"
+              value={stats.totalAdmins}
+              total={stats.totalUsers}
+            />
+          </div>
+        </Card>
+
+        <Card padding="p-6">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Active Content Footprint
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Distribution of active opportunities, agreements, events, and notices.
+          </p>
+          <div className="mt-5 space-y-4">
+            <DistributionRow
+              label="Active Job Postings"
+              value={stats.activeJobs}
+              total={contentTotal}
+            />
+            <DistributionRow
+              label="Active University MOUs"
+              value={stats.activeMOUs}
+              total={contentTotal}
+            />
+            <DistributionRow
+              label="Upcoming Events"
+              value={stats.upcomingEvents}
+              total={contentTotal}
+            />
+            <DistributionRow
+              label="Official Notices"
+              value={stats.totalNotices}
+              total={contentTotal}
+            />
+          </div>
+        </Card>
       </div>
 
-      {/* Distribution & Quick Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="card">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">User Distribution</h2>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between p-3.5 bg-blue-50 dark:bg-blue-950/40 rounded-xl">
-              <div className="flex items-center">
-                <Users className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-3" />
-                <div>
-                  <span className="block text-sm font-semibold text-slate-900 dark:text-white">Students</span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {stats.activeStudents} active in last 30d
-                  </span>
-                </div>
-              </div>
-              <span className="text-lg font-bold text-blue-600 dark:text-blue-400">{stats.totalStudents}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-3.5 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl">
-              <div className="flex items-center">
-                <UserCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mr-3" />
-                <div>
-                  <span className="block text-sm font-semibold text-slate-900 dark:text-white">Alumni</span>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {stats.activeAlumni} active in last 30d
-                  </span>
-                </div>
-              </div>
-              <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{stats.totalAlumni}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-3.5 bg-purple-50 dark:bg-purple-950/40 rounded-xl">
-              <div className="flex items-center">
-                <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3" />
-                <span className="text-sm font-semibold text-slate-900 dark:text-white">Admins</span>
-              </div>
-              <span className="text-lg font-bold text-purple-600 dark:text-purple-400">{stats.totalAdmins}</span>
-            </div>
-          </div>
+      {/* Quick Admin Actions */}
+      <Card padding="p-6">
+        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+          Quick Management
+        </h2>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { label: 'Users', to: '/admin/users', icon: Users },
+            { label: 'Jobs', to: '/admin/jobs', icon: Briefcase },
+            { label: 'MOUs', to: '/admin/mou', icon: FileText },
+            { label: 'Events', to: '/admin/events', icon: Calendar },
+            { label: 'Notices', to: '/admin/notices', icon: BookOpen },
+            { label: 'Login Audit', to: '/admin/login-activity', icon: Activity },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex flex-col items-start gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition-colors"
+              >
+                <Icon className="h-4 w-4 text-zinc-500" strokeWidth={1.75} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </div>
-
-        <div className="card">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Admin Actions</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {adminActions.map((action) => {
-              const Icon = action.icon;
-              return (
-                <Link
-                  key={action.label}
-                  to={action.to}
-                  className="flex items-center p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl hover:border-primary-300 dark:hover:border-primary-700 hover:-translate-y-0.5 transition-all group"
-                >
-                  <div className="p-2 bg-white dark:bg-slate-900 rounded-lg shadow-sm mr-3">
-                    <Icon className="w-4 h-4 text-slate-500 dark:text-slate-300 group-hover:text-primary-600 dark:group-hover:text-primary-400" />
-                  </div>
-                  <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                    {action.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      <RecentNotificationsCard notifications={recentActivities} />
+      </Card>
     </div>
   );
 };

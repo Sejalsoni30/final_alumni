@@ -1,107 +1,204 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Award, ArrowLeft } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Menu } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
+import { Button, Drawer } from './ui';
 
-const ROLE_LINKS = [
-  { id: 'student', label: 'Student', to: '/login/student' },
-  { id: 'alumni', label: 'Alumni', to: '/login/alumni' },
-  { id: 'admin', label: 'Admin', to: '/login/admin' },
+const NAV_LINKS = [
+  { label: 'Portals', hash: '#portals' },
+  { label: 'How It Works', hash: '#how-it-works' },
+  { label: 'FAQ', hash: '#faq' },
+  { label: 'About Portal', hash: '#about-portal' },
+  { label: 'Help Center', hash: '#help-center' },
 ];
 
 /**
- * Shared atmospheric campus shell for authentication and error pages.
+ * Minimalist pre-login layout shell with sticky hairline topbar, mobile drawer,
+ * and clean institutional footer.
  */
 const AuthShell = ({
   children,
-  activeRole,
-  maxWidthClass = 'max-w-lg',
+  maxWidthClass = 'max-w-md',
+  fullContainer = false,
   backTo = '/login',
-  backLabel = 'Back to login options',
+  backLabel = 'Back to Portal Home',
 }) => {
-  return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-950 text-white">
-      <div
-        aria-hidden="true"
-        className="animate-campus-drift pointer-events-none absolute inset-0 bg-cover bg-center opacity-65"
-        style={{ backgroundImage: 'url(/login-bg.jpg)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/85 via-slate-950/70 to-slate-950/95"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(37,99,235,0.22),_transparent_65%)]"
-      />
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
-        {/* Top Bar */}
-        <header className="animate-portal-reveal flex flex-col gap-3 rounded-3xl border border-white/15 bg-slate-950/55 px-4 py-3.5 shadow-xl shadow-black/25 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-6">
+  const handleNavClick = (hash) => {
+    setMobileMenuOpen(false);
+    if (location.pathname !== '/login') {
+      navigate(`/login${hash}`);
+      return;
+    }
+    const target = document.getElementById(hash.replace('#', ''));
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAFAFA] text-[#111111] dark:bg-[#0A0A0B] dark:text-[#F4F4F5] transition-colors duration-200">
+      {/* Top navigation */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA]/90 dark:bg-[#0A0A0B]/90 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-container items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link
             to="/login"
-            className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            className="flex items-center gap-2.5 text-zinc-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 rounded-md"
           >
-            <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-md">
-              <Award className="h-5 w-5 text-primary-600" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.26em] text-white sm:text-sm">
-                SARDAR PATEL UNIVERSITY
-              </p>
-              <p className="text-[11px] font-medium tracking-wider text-amber-200/85">
-                Alumni Connect
-              </p>
-            </div>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-zinc-900 dark:bg-zinc-100 text-xs font-semibold tracking-tight text-white dark:text-zinc-900">
+              SP
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="text-sm font-semibold tracking-tight">Alumni Connect</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Sardar Patel University
+              </span>
+            </span>
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {ROLE_LINKS.map((item) => {
-              const isActive = activeRole === item.id;
-              return (
-                <Link
-                  key={item.id}
-                  to={item.to}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
-                    isActive
-                      ? 'bg-amber-300 text-slate-950 shadow-md'
-                      : 'border border-white/15 bg-white/10 text-slate-200 hover:bg-white/20'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-            <Link
-              to="/register"
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
-                activeRole === 'register'
-                  ? 'bg-amber-300 text-slate-950 shadow-md'
-                  : 'border border-amber-300/35 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
-              }`}
-            >
-              Register
-            </Link>
-          </div>
-        </header>
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
+            {NAV_LINKS.map((item) => (
+              <button
+                key={item.hash}
+                type="button"
+                onClick={() => handleNavClick(item.hash)}
+                className="rounded-md px-3 py-1.5 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
 
-        {/* Centered Content */}
-        <main className="flex flex-1 flex-col items-center justify-center py-8 sm:py-12">
-          <div className={`w-full ${maxWidthClass} animate-portal-reveal`} style={{ animationDelay: '80ms' }}>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <div className="hidden sm:flex items-center gap-2">
+              <Link to="/login/student">
+                <Button variant="ghost" size="sm">
+                  Login
+                </Button>
+              </Link>
+              <Link to="/register">
+                <Button variant="primary" size="sm">
+                  Register
+                </Button>
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
+            >
+              <Menu className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile navigation drawer */}
+      <Drawer
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="Alumni Connect"
+        description="Sardar Patel University"
+        side="right"
+      >
+        <div className="flex flex-col gap-1">
+          {NAV_LINKS.map((item) => (
+            <button
+              key={item.hash}
+              type="button"
+              onClick={() => handleNavClick(item.hash)}
+              className="flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-6 border-t border-zinc-200 dark:border-zinc-800 pt-5 space-y-2.5">
+          <Link to="/login/student" onClick={() => setMobileMenuOpen(false)} className="block">
+            <Button variant="secondary" fullWidth>
+              Student Login
+            </Button>
+          </Link>
+          <Link to="/login/alumni" onClick={() => setMobileMenuOpen(false)} className="block">
+            <Button variant="secondary" fullWidth>
+              Alumni Login
+            </Button>
+          </Link>
+          <Link to="/login/admin" onClick={() => setMobileMenuOpen(false)} className="block">
+            <Button variant="secondary" fullWidth>
+              Admin Login
+            </Button>
+          </Link>
+          <Link to="/register" onClick={() => setMobileMenuOpen(false)} className="block pt-1">
+            <Button variant="primary" fullWidth>
+              Register New Account
+            </Button>
+          </Link>
+        </div>
+      </Drawer>
+
+      {/* Main content */}
+      <main className="flex-1">
+        {fullContainer ? (
+          children
+        ) : (
+          <div className="mx-auto w-full max-w-container px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
             {backTo && (
-              <div className="mb-4 text-center sm:text-left">
-                <Link
-                  to={backTo}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/50 px-3.5 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-white/30 hover:bg-slate-900/75 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  {backLabel}
-                </Link>
+              <div className="mx-auto mb-5 w-full" style={{ maxWidth: '100%' }}>
+                <div className={`mx-auto ${maxWidthClass}`}>
+                  <Link
+                    to={backTo}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {backLabel}
+                  </Link>
+                </div>
               </div>
             )}
-            {children}
+            <div className={`mx-auto w-full ${maxWidthClass}`}>{children}</div>
           </div>
-        </main>
-      </div>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60">
+        <div className="mx-auto flex max-w-container flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div>
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Sardar Patel University · Alumni Connect
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Vallabh Vidyanagar, Gujarat · Mentorship, Careers & Institutional Partnerships
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
+            <button
+              type="button"
+              onClick={() => handleNavClick('#portals')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+            >
+              Portals
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavClick('#faq')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+            >
+              FAQ
+            </button>
+            <Link to="/register" className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">
+              Register
+            </Link>
+            <span>© {new Date().getFullYear()} SPU Alumni Portal</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

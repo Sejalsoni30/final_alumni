@@ -49,6 +49,7 @@ import LoginActivity from './pages/admin/LoginActivity';
 // Error Pages
 import NotFound from './pages/error/NotFound';
 import ServerError from './pages/error/ServerError';
+import Unauthorized from './pages/error/Unauthorized';
 
 import { ThemeProvider } from './contexts/ThemeContext';
 
@@ -115,6 +116,7 @@ function App() {
                 </Route>
                 
                 {/* Error Routes */}
+                <Route path="/unauthorized" element={<Unauthorized />} />
                 <Route path="/500" element={<ServerError />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
@@ -123,23 +125,17 @@ function App() {
               position="top-right"
               toastOptions={{
                 duration: 4000,
-                style: {
-                  background: 'white',
-                  color: '#374151',
-                  boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '0.5rem',
-                },
-                className: '!bg-white dark:!bg-gray-800 !border-gray-200 dark:!border-gray-600 !text-gray-900 dark:!text-gray-100',
+                className:
+                  '!bg-white dark:!bg-zinc-900 !border !border-zinc-200 dark:!border-zinc-800 !text-zinc-900 dark:!text-zinc-100 !text-sm !shadow-elevated !rounded-lg',
                 success: {
                   iconTheme: {
-                    primary: '#10b981',
+                    primary: '#16a34a',
                     secondary: 'white',
                   },
                 },
                 error: {
                   iconTheme: {
-                    primary: '#ef4444',
+                    primary: '#dc2626',
                     secondary: 'white',
                   },
                 },

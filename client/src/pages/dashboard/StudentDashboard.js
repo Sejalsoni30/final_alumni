@@ -1,279 +1,546 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { useNotifications } from '../../contexts/NotificationContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import ProfileCompletenessCard from '../../components/ProfileCompletenessCard';
+import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
-  RecentNotificationsCard,
-  UpcomingEventsCard,
-} from '../../components/DashboardFeedCards';
-import {
-  Users,
+  ArrowRight,
+  Bookmark,
   Briefcase,
-  FileText,
   Calendar,
-  MessageSquare,
-  Clock,
-  ArrowUpRight,
-  UserCheck,
+  FileText,
+  Megaphone,
+  UserPlus,
+  Users,
+  CheckCircle2,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { workspaceService } from '../../services/workspaceService';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  SkeletonCard,
+} from '../../components/ui';
+
+const STATUS_BADGE = {
+  applied: { label: 'Applied', variant: 'neutral' },
+  shortlisted: { label: 'Shortlisted', variant: 'accent' },
+  selected: { label: 'Selected', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'danger' },
+};
+
+const computeProfileCompletion = (user) => {
+  const fields = [
+    user?.profile?.bio,
+    user?.profile?.graduationYear,
+    user?.profile?.branch,
+    user?.profile?.school,
+    user?.profile?.skills?.length > 0,
+    user?.profile?.linkedin,
+  ];
+  const filled = fields.filter(Boolean).length;
+  return Math.round((filled / fields.length) * 100);
+};
 
 const StudentDashboard = () => {
-  const { user, api } = useAuth();
-  const { notifications, unreadCount } = useNotifications();
-  const [stats, setStats] = useState({
-    totalAlumni: 0,
-    activeJobs: 0,
-    activeMOUs: 0,
-    upcomingEvents: 0,
-    recentMessages: 0,
-  });
-  const [myAlumniCount, setMyAlumniCount] = useState(0);
-  const [recentActivities, setRecentActivities] = useState([]);
-  const [upcomingEvents, setUpcomingEvents] = useState([]);
-  const [featuredJobs, setFeaturedJobs] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useAuth();
+  const navigate = useNavigate();
 
-  const fetchDashboardData = useCallback(async () => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [mentors, setMentors] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [mous, setMous] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [connections, setConnections] = useState([]);
+  const [bookmarkedMentors, setBookmarkedMentors] = useState([]);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      setIsLoading(true);
-
-      const [alumniRes, jobsRes, mouRes, eventsRes, messagesRes, connectionsRes] =
+      const [alumniRes, jobsRes, mouRes, eventsRes, noticesRes, connRes] =
         await Promise.all([
-          api.get('/users?role=alumni&limit=1'),
-          api.get('/jobs?limit=3'),
-          api.get('/mou?limit=1'),
-          api.get('/events?status=upcoming&limit=3'),
-          api.get('/messages?type=received&limit=1'),
-          user?.role === 'student'
-            ? api.get('/users/connections')
-            : Promise.resolve({ data: { connections: [] } }),
+          workspaceService.fetchUsers({ role: 'alumni', limit: 6 }),
+          workspaceService.fetchJobs({ limit: 20 }),
+          workspaceService.fetchMOUs({ limit: 4 }),
+          workspaceService.fetchEvents({ status: 'upcoming', limit: 4 }),
+          workspaceService.fetchNotices({ limit: 4 }),
+          workspaceService.fetchConnections().catch(() => []),
         ]);
 
-      setStats({
-        totalAlumni: alumniRes.data.pagination.total,
-        activeJobs: jobsRes.data.pagination.total,
-        activeMOUs: mouRes.data.pagination.total,
-        upcomingEvents: eventsRes.data.pagination.total,
-        recentMessages: messagesRes.data.pagination.total,
-      });
-
-      const connections = connectionsRes?.data?.connections || [];
-      setMyAlumniCount(
-        connections.filter((c) => c.status === 'accepted' && c.user.role === 'alumni').length
+      setMentors(alumniRes?.users || []);
+      setJobs(jobsRes?.jobs || []);
+      setMous(mouRes?.mous || []);
+      setEvents(eventsRes?.events || []);
+      setNotices(noticesRes?.notices || []);
+      setConnections(connRes || []);
+      setBookmarkedMentors(
+        workspaceService.getBookmarkedIds('mentor', user?._id)
       );
-
-      setUpcomingEvents(eventsRes.data.events);
-      setFeaturedJobs(jobsRes.data.jobs.slice(0, 3));
-      setRecentActivities(notifications.slice(0, 5));
-    } catch (error) {
-      console.error('Failed to fetch dashboard data:', error);
+    } catch (err) {
+      console.error('Failed to load student dashboard:', err);
+      setError('Could not load dashboard metrics. Please try again.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [api, notifications, user?.role]);
+  }, [user?._id]);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
+    loadDashboard();
+  }, [loadDashboard]);
 
-  if (isLoading) {
+  const handleToggleBookmarkMentor = (mentorId) => {
+    const { ids, saved } = workspaceService.toggleBookmark('mentor', user?._id, mentorId);
+    setBookmarkedMentors(ids);
+    toast.success(saved ? 'Mentor bookmarked' : 'Removed mentor bookmark');
+  };
+
+  const handleRequestMentorship = async (mentor) => {
+    try {
+      await workspaceService.sendConnectionRequest(
+        mentor._id,
+        `Hi ${mentor.name}, I would value your guidance on my academic and career path.`
+      );
+      toast.success(`Mentorship request sent to ${mentor.name}`);
+      const updated = await workspaceService.fetchConnections().catch(() => []);
+      setConnections(updated);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to send request');
+    }
+  };
+
+  const getConnectionForUser = (otherId) =>
+    connections.find(
+      (c) =>
+        String(c.requester?._id || c.requester) === String(otherId) ||
+        String(c.recipient?._id || c.recipient) === String(otherId)
+    );
+
+  const myApplications = jobs.filter((job) =>
+    job.applications?.some(
+      (app) => String(app.user?._id || app.user) === String(user?._id)
+    )
+  );
+
+  const completionPct = computeProfileCompletion(user);
+
+  if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <div className="skeleton h-7 w-64" />
+          <div className="skeleton h-4 w-96" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
       </div>
     );
   }
 
-  const statCards = [
-    {
-      label: 'Alumni Network',
-      value: stats.totalAlumni,
-      to: '/alumni',
-      icon: Users,
-      iconClass:
-        'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-blue-900/30 dark:text-blue-300',
-    },
-    {
-      label: 'My Mentors',
-      value: myAlumniCount,
-      to: '/alumni',
-      icon: UserCheck,
-      iconClass:
-        'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white dark:bg-emerald-900/30 dark:text-emerald-300',
-    },
-    {
-      label: 'Active Jobs',
-      value: stats.activeJobs,
-      to: '/jobs',
-      icon: Briefcase,
-      iconClass:
-        'bg-green-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white dark:bg-emerald-900/30 dark:text-emerald-300',
-    },
-    {
-      label: 'MOUs',
-      value: stats.activeMOUs,
-      to: '/mou',
-      icon: FileText,
-      iconClass:
-        'bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white dark:bg-purple-900/30 dark:text-purple-300',
-    },
-    {
-      label: 'Events',
-      value: stats.upcomingEvents,
-      to: '/events',
-      icon: Calendar,
-      iconClass:
-        'bg-orange-50 text-orange-500 group-hover:bg-orange-500 group-hover:text-white dark:bg-orange-900/30 dark:text-orange-300',
-    },
-  ];
-
-  const quickActions = [
-    { label: 'Browse Alumni', to: '/alumni', icon: Users, hover: 'hover:border-blue-200 dark:hover:border-blue-800' },
-    { label: 'Find Jobs', to: '/jobs', icon: Briefcase, hover: 'hover:border-emerald-200 dark:hover:border-emerald-800' },
-    { label: 'View MOUs', to: '/mou', icon: FileText, hover: 'hover:border-purple-200 dark:hover:border-purple-800' },
-    { label: 'Upcoming Events', to: '/events', icon: Calendar, hover: 'hover:border-orange-200 dark:hover:border-orange-800' },
-    { label: 'Messages', to: '/messages', icon: MessageSquare, badge: unreadCount, hover: 'hover:border-rose-200 dark:hover:border-rose-800' },
-  ];
+  if (error) {
+    return <ErrorState title="Dashboard unavailable" message={error} onRetry={loadDashboard} />;
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 via-indigo-600 to-indigo-900 rounded-3xl p-6 sm:p-8 text-white shadow-soft-lg">
-        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-72 h-72 bg-white/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -mb-12 -ml-12 w-56 h-56 bg-sky-400/20 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-200">
-              Sardar Patel University · Student Workspace
-            </p>
-            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Welcome back, {user?.name}!
-            </h1>
-            <p className="mt-1 text-primary-100/90 text-sm sm:text-base">
-              Explore alumni mentors, active job openings, MOUs, and upcoming campus events.
-            </p>
-          </div>
-          <Link
-            to="/alumni"
-            className="inline-flex items-center gap-2 self-start rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25"
-          >
-            <span>Explore Alumni</span>
-            <ArrowUpRight className="h-4 w-4" />
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            Student Workspace
+          </p>
+          <h1 className="mt-1 page-title">Welcome back, {user?.name?.split(' ')[0] || 'Student'}</h1>
+          <p className="page-description">
+            Discover alumni mentors, track job applications, and stay updated with SPU notices.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/alumni">
+            <Button variant="secondary" size="sm">
+              Browse Mentors
+            </Button>
+          </Link>
+          <Link to="/jobs">
+            <Button variant="primary" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
+              Explore Jobs
+            </Button>
           </Link>
         </div>
       </div>
 
-      {/* Profile Completeness Tracker */}
-      <ProfileCompletenessCard user={user} />
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {statCards.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link key={item.label} to={item.to} className="card group p-5 hover:-translate-y-0.5">
-              <div className="flex items-center">
-                <div className={`p-3 rounded-xl transition-colors duration-300 shadow-sm ${item.iconClass}`}>
-                  <Icon className="w-5 h-5" />
-                </div>
-                <div className="ml-3.5">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{item.label}</p>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                    {item.value}
-                  </p>
-                </div>
+      {/* Profile Completion Prompt */}
+      {completionPct < 100 && (
+        <Card padding="p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex-1 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Complete your student profile
+                </span>
+                <Badge variant="accent">{completionPct}%</Badge>
               </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Add your skills, department, batch year, and LinkedIn so alumni mentors can tailor guidance.
+              </p>
+              <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                <div
+                  className="h-full bg-accent-600 dark:bg-accent-500 transition-all duration-300"
+                  style={{ width: `${completionPct}%` }}
+                />
+              </div>
+            </div>
+            <Link to="/profile">
+              <Button variant="secondary" size="sm">
+                Update Profile
+              </Button>
             </Link>
-          );
-        })}
+          </div>
+        </Card>
+      )}
+
+      {/* Key Metrics */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card padding="p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Mentors Available</span>
+            <Users className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {mentors.length}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {bookmarkedMentors.length} bookmarked
+          </p>
+        </Card>
+
+        <Card padding="p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Active Applications</span>
+            <Briefcase className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {myApplications.length}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            {jobs.length} open roles
+          </p>
+        </Card>
+
+        <Card padding="p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Upcoming Events</span>
+            <Calendar className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {events.length}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Seminars & reunions</p>
+        </Card>
+
+        <Card padding="p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Active MOUs</span>
+            <FileText className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {mous.length}
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Industry & academic</p>
+        </Card>
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Actions */}
-        <div className="lg:col-span-1">
-          <div className="card h-full">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Quick Actions</h2>
-            <div className="space-y-2.5">
-              {quickActions.map((action) => {
-                const Icon = action.icon;
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Recommended Mentors */}
+        <div className="lg:col-span-7">
+          <Card padding="p-6">
+            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-4">
+              <div>
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  Recommended Mentors
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Connect directly for resume feedback, referrals, and career guidance.
+                </p>
+              </div>
+              <Link
+                to="/alumni"
+                className="text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+
+            {mentors.length === 0 ? (
+              <div className="pt-4">
+                <EmptyState
+                  icon={Users}
+                  title="No alumni mentors yet"
+                  description="Alumni mentors will appear here once they join the portal."
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {mentors.slice(0, 4).map((mentor) => {
+                  const conn = getConnectionForUser(mentor._id);
+                  const isSaved = bookmarkedMentors.includes(mentor._id);
+                  return (
+                    <div
+                      key={mentor._id}
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between first:pt-4 last:pb-0"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar src={mentor.profile?.avatar} name={mentor.name} size="md" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                            {mentor.name}
+                          </p>
+                          <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                            {mentor.profile?.jobTitle || 'Alumnus'}
+                            {mentor.profile?.currentCompany
+                              ? ` · ${mentor.profile.currentCompany}`
+                              : ''}
+                          </p>
+                          {mentor.profile?.graduationYear && (
+                            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                              Class of {mentor.profile.graduationYear}
+                              {mentor.profile?.branch ? ` · ${mentor.profile.branch}` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBookmarkMentor(mentor._id)}
+                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark mentor'}
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                            isSaved
+                              ? 'border-accent-500 bg-accent-50 text-accent-600 dark:bg-accent-950/30 dark:text-accent-400'
+                              : 'border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <Bookmark
+                            className="h-3.5 w-3.5"
+                            fill={isSaved ? 'currentColor' : 'none'}
+                            strokeWidth={1.75}
+                          />
+                        </button>
+
+                        {conn?.status === 'accepted' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => navigate(`/messages/conversation/${mentor._id}`)}
+                          >
+                            Message
+                          </Button>
+                        ) : conn?.status === 'pending' ? (
+                          <Badge variant="warning">Pending</Badge>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                            onClick={() => handleRequestMentorship(mentor)}
+                          >
+                            Connect
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* Active Applications */}
+        <div className="lg:col-span-5">
+          <Card padding="p-6">
+            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-4">
+              <div>
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  Your Applications
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Live status across submitted roles.
+                </p>
+              </div>
+              <Link
+                to="/jobs"
+                className="text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+              >
+                Jobs Hub
+              </Link>
+            </div>
+
+            {myApplications.length === 0 ? (
+              <div className="pt-4">
+                <EmptyState
+                  icon={Briefcase}
+                  title="No applications yet"
+                  description="Browse jobs and internships posted by alumni to start applying."
+                  action={
+                    <Link to="/jobs">
+                      <Button variant="secondary" size="sm">
+                        Browse Opportunities
+                      </Button>
+                    </Link>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {myApplications.slice(0, 5).map((job) => {
+                  const appEntry = job.applications?.find(
+                    (a) => String(a.user?._id || a.user) === String(user?._id)
+                  );
+                  const statusKey = workspaceService.getApplicationStatus(
+                    job._id,
+                    user?._id,
+                    appEntry?.status
+                  );
+                  const badgeInfo = STATUS_BADGE[statusKey] || STATUS_BADGE.applied;
+
+                  return (
+                    <Link
+                      key={job._id}
+                      to={`/jobs/${job._id}`}
+                      className="flex items-center justify-between gap-3 py-3.5 hover:opacity-80 transition-opacity"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                          {job.title}
+                        </p>
+                        <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                          {job.company} · {job.location}
+                        </p>
+                      </div>
+                      <Badge variant={badgeInfo.variant}>{badgeInfo.label}</Badge>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {/* Notices & Upcoming Events */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Notices */}
+        <Card padding="p-6">
+          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <div className="flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-zinc-500" strokeWidth={1.75} />
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Official Notices
+              </h2>
+            </div>
+            <Link
+              to="/notices"
+              className="text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+            >
+              All notices
+            </Link>
+          </div>
+          {notices.length === 0 ? (
+            <p className="pt-4 text-sm text-zinc-500 dark:text-zinc-400">No notices published yet.</p>
+          ) : (
+            <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {notices.map((notice) => (
+                <Link
+                  key={notice._id}
+                  to={`/notices/${notice._id}`}
+                  className="flex items-center justify-between gap-3 py-3.5 hover:opacity-80 transition-opacity"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {notice.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      {new Date(notice.publishDate || notice.createdAt).toLocaleDateString()} ·{' '}
+                      {notice.category || 'general'}
+                    </p>
+                  </div>
+                  <Badge variant={notice.priority === 'urgent' ? 'danger' : 'neutral'}>
+                    {notice.priority || 'normal'}
+                  </Badge>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Upcoming Events */}
+        <Card padding="p-6">
+          <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-zinc-500" strokeWidth={1.75} />
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Upcoming Events
+              </h2>
+            </div>
+            <Link
+              to="/events"
+              className="text-xs font-medium text-accent-600 dark:text-accent-500 hover:underline"
+            >
+              Calendar
+            </Link>
+          </div>
+          {events.length === 0 ? (
+            <p className="pt-4 text-sm text-zinc-500 dark:text-zinc-400">
+              No upcoming events scheduled.
+            </p>
+          ) : (
+            <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {events.map((evt) => {
+                const isRsvped = evt.attendees?.some(
+                  (a) => String(a.user?._id || a.user) === String(user?._id)
+                );
                 return (
                   <Link
-                    key={action.label}
-                    to={action.to}
-                    className={`flex items-center p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 rounded-xl hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200 group ${action.hover}`}
+                    key={evt._id}
+                    to={`/events/${evt._id}`}
+                    className="flex items-center justify-between gap-3 py-3.5 hover:opacity-80 transition-opacity"
                   >
-                    <div className="p-2 bg-white dark:bg-slate-900 rounded-lg shadow-sm mr-3">
-                      <Icon className="w-4 h-4 text-slate-500 dark:text-slate-300 group-hover:text-primary-600 dark:group-hover:text-primary-400" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                        {evt.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        {new Date(evt.date).toLocaleDateString()} · {evt.mode || evt.location}
+                      </p>
                     </div>
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      {action.label}
-                    </span>
-                    {action.badge > 0 && (
-                      <span className="ml-auto bg-error-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                        {action.badge}
-                      </span>
+                    {isRsvped ? (
+                      <Badge variant="success">
+                        <CheckCircle2 className="mr-1 h-3 w-3" />
+                        Going
+                      </Badge>
+                    ) : (
+                      <Badge variant="neutral">{evt.type || 'Event'}</Badge>
                     )}
                   </Link>
                 );
               })}
             </div>
-          </div>
-        </div>
-
-        {/* Featured Jobs */}
-        <div className="lg:col-span-2">
-          <div className="card h-full">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Featured Jobs</h2>
-              <Link
-                to="/jobs"
-                className="text-sm font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400"
-              >
-                View all
-              </Link>
-            </div>
-            <div className="space-y-3">
-              {featuredJobs.length > 0 ? (
-                featuredJobs.map((job) => (
-                  <Link
-                    key={job._id}
-                    to={`/jobs/${job._id}`}
-                    className="block rounded-xl border border-slate-200/70 dark:border-slate-700/70 border-l-4 border-l-emerald-500 p-4 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="font-semibold text-slate-900 dark:text-white hover:text-primary-600">
-                          {job.title}
-                        </h3>
-                        <p className="text-sm text-slate-600 dark:text-slate-400">{job.company}</p>
-                      </div>
-                      <span className="badge badge-success capitalize shrink-0">{job.type}</span>
-                    </div>
-                    <div className="flex items-center mt-2 space-x-4 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        Deadline: {new Date(job.applicationDeadline).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </Link>
-                ))
-              ) : (
-                <p className="text-slate-500 dark:text-slate-400 text-center py-8 text-sm">
-                  No featured jobs available
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RecentNotificationsCard notifications={recentActivities} />
-        <UpcomingEventsCard events={upcomingEvents} />
+          )}
+        </Card>
       </div>
     </div>
   );

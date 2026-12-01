@@ -1,161 +1,188 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { LoadingSpinner } from '../../components/LoadingSpinner';
-import { BookOpen, Search, Calendar, Pin, Eye } from 'lucide-react';
+import { BookOpen, Calendar, Eye, Pin } from 'lucide-react';
+import { workspaceService } from '../../services/workspaceService';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  SearchFilterBar,
+  Select,
+  SkeletonCard,
+} from '../../components/ui';
+
+const PRIORITY_VARIANTS = {
+  urgent: 'danger',
+  high: 'warning',
+  medium: 'accent',
+  low: 'neutral',
+};
 
 const NoticesPage = () => {
-  const { api } = useAuth();
   const [notices, setNotices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [filter, setFilter] = useState({
-    category: '',
-    priority: ''
-  });
+  const [filter, setFilter] = useState({ category: '', priority: '' });
 
-  const fetchNotices = useCallback(async () => {
+  const loadNotices = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      const response = await api.get('/notices?limit=20');
-      setNotices(response.data.notices);
-    } catch (error) {
-      console.error('Failed to fetch notices:', error);
+      const data = await workspaceService.fetchNotices({ limit: 50 });
+      setNotices(data?.notices || []);
+    } catch (err) {
+      console.error('Failed to fetch notices:', err);
+      setError('Unable to load notices.');
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, []);
 
   useEffect(() => {
-    fetchNotices();
-  }, [fetchNotices]);
+    loadNotices();
+  }, [loadNotices]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="large" />
-      </div>
-    );
-  }
+  const filteredNotices = useMemo(() => {
+    const list = notices.filter((n) => {
+      if (filter.category && n.category !== filter.category) return false;
+      if (filter.priority && n.priority !== filter.priority) return false;
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const hit =
+          n.title?.toLowerCase().includes(q) || n.content?.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+    return [...list].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
+  }, [filter.category, filter.priority, notices, searchTerm]);
+
+  const hasFilters = Boolean(searchTerm || filter.category || filter.priority);
 
   return (
     <div className="space-y-6">
-      <div className="page-header">
-        <h1 className="page-title">Notices</h1>
-        <p className="page-description">University announcements and important notices</p>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          Announcements
+        </p>
+        <h1 className="mt-1 page-title">Official Notices</h1>
+        <p className="page-description">
+          University circulars, placement announcements, and administrative bulletins.
+        </p>
       </div>
 
-      {/* Search and Filters */}
-      <div className="card">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Search notices by title or content..."
-                className="input pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-          <select
-            className="input"
-            value={filter.category}
-            onChange={(e) => setFilter({...filter, category: e.target.value})}
-          >
-            <option value="">All Categories</option>
-            <option value="academic">Academic</option>
-            <option value="placement">Placement</option>
-            <option value="general">General</option>
-            <option value="urgent">Urgent</option>
-            <option value="achievement">Achievement</option>
-            <option value="reminder">Reminder</option>
-          </select>
-          <select
-            className="input"
-            value={filter.priority}
-            onChange={(e) => setFilter({...filter, priority: e.target.value})}
-          >
-            <option value="">All Priorities</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="urgent">Urgent</option>
-          </select>
+      <SearchFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search notices by title or content..."
+        hasActiveFilters={hasFilters}
+        onClear={() => {
+          setSearchTerm('');
+          setFilter({ category: '', priority: '' });
+        }}
+        filters={
+          <>
+            <Select
+              aria-label="Filter by category"
+              value={filter.category}
+              onChange={(e) => setFilter((p) => ({ ...p, category: e.target.value }))}
+              className="sm:w-36"
+            >
+              <option value="">All categories</option>
+              <option value="academic">Academic</option>
+              <option value="placement">Placement</option>
+              <option value="general">General</option>
+              <option value="urgent">Urgent</option>
+              <option value="achievement">Achievement</option>
+              <option value="reminder">Reminder</option>
+            </Select>
+            <Select
+              aria-label="Filter by priority"
+              value={filter.priority}
+              onChange={(e) => setFilter((p) => ({ ...p, priority: e.target.value }))}
+              className="sm:w-32"
+            >
+              <option value="">All priorities</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </Select>
+          </>
+        }
+      />
+
+      {loading ? (
+        <div className="space-y-3">
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
-      </div>
-
-      {/* Notices List */}
-      <div className="space-y-4">
-        {notices.map((notice) => (
-          <div key={notice._id} className="card hover:shadow-lg transition-shadow">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <Link to={`/notices/${notice._id}`}>
-                  <div className="flex items-center space-x-2 mb-2">
-                    {notice.isPinned && <Pin className="w-4 h-4 text-red-500" />}
-                    <h3 className="text-lg font-medium text-gray-900 hover:text-primary-600">
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadNotices} />
+      ) : filteredNotices.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title="No notices found"
+          description="Try clearing your search or category filter."
+        />
+      ) : (
+        <div className="space-y-3">
+          {filteredNotices.map((notice) => (
+            <Card key={notice._id} padding="p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {notice.isPinned && (
+                      <Pin
+                        className="h-3.5 w-3.5 text-accent-600 dark:text-accent-500"
+                        strokeWidth={2}
+                      />
+                    )}
+                    <Link
+                      to={`/notices/${notice._id}`}
+                      className="text-base font-semibold text-zinc-900 dark:text-zinc-100 hover:text-accent-600 dark:hover:text-accent-400"
+                    >
                       {notice.title}
-                    </h3>
+                    </Link>
+                    {notice.category && <Badge variant="neutral">{notice.category}</Badge>}
+                    {notice.priority && (
+                      <Badge variant={PRIORITY_VARIANTS[notice.priority] || 'neutral'}>
+                        {notice.priority}
+                      </Badge>
+                    )}
                   </div>
+
+                  {notice.content && (
+                    <p className="line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">
+                      {notice.content}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {new Date(notice.publishDate || notice.createdAt).toLocaleDateString()}
+                    </span>
+                    {typeof notice.views === 'number' && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {notice.views} views
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <Link to={`/notices/${notice._id}`} className="shrink-0">
+                  <Button variant="secondary" size="sm">
+                    Read Notice
+                  </Button>
                 </Link>
-                <p className="text-gray-600 mb-3 line-clamp-2">{notice.content}</p>
-                
-                <div className="flex flex-wrap gap-4 mb-3">
-                  <span className="flex items-center text-sm text-gray-500">
-                    <Calendar className="w-4 h-4 mr-1" />
-                    {new Date(notice.publishDate).toLocaleDateString()}
-                  </span>
-                  <span className="flex items-center text-sm text-gray-500">
-                    <Eye className="w-4 h-4 mr-1" />
-                    {notice.views} views
-                  </span>
-                  <span className="text-sm text-gray-500">
-                    By: {notice.author.name}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-4">
-                    <span className={`badge ${
-                      notice.category === 'academic' ? 'badge-primary' :
-                      notice.category === 'placement' ? 'badge-success' :
-                      notice.category === 'general' ? 'badge-secondary' :
-                      notice.category === 'urgent' ? 'badge-error' :
-                      notice.category === 'achievement' ? 'badge-warning' :
-                      'badge-secondary'
-                    }`}>
-                      {notice.category}
-                    </span>
-                    <span className={`badge ${
-                      notice.priority === 'low' ? 'badge-secondary' :
-                      notice.priority === 'medium' ? 'badge-primary' :
-                      notice.priority === 'high' ? 'badge-warning' :
-                      notice.priority === 'urgent' ? 'badge-error' :
-                      'badge-secondary'
-                    }`}>
-                      {notice.priority}
-                    </span>
-                  </div>
-                  <Link
-                    to={`/notices/${notice._id}`}
-                    className="btn btn-primary btn-sm"
-                  >
-                    Read More
-                  </Link>
-                </div>
               </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {notices.length === 0 && (
-        <div className="text-center py-12">
-          <BookOpen className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No notices found</h3>
-          <p className="text-gray-500">Try adjusting your search or filters</p>
+            </Card>
+          ))}
         </div>
       )}
     </div>

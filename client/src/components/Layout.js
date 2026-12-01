@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth, resolveAssetUrl } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
 import {
   Home,
@@ -19,25 +19,30 @@ import {
   BarChart3,
   UserCheck,
   Search,
-  Award,
   Activity,
   ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from './CommandPalette';
+import { Avatar, Badge } from './ui';
 
 const AppLogo = ({ isCollapsed }) => (
-  <Link to="/dashboard" className="flex items-center min-w-0 group">
-    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary-600 via-indigo-600 to-sky-500 flex items-center justify-center shadow-md shadow-primary-600/20 flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
-      <Award className="w-5 h-5 text-white" />
+  <Link
+    to="/dashboard"
+    className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+  >
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold tracking-tight">
+      AC
     </div>
     {!isCollapsed && (
-      <div className="ml-3 min-w-0">
-        <span className="block truncate text-base font-bold tracking-tight text-slate-900 dark:text-white">
+      <div className="min-w-0">
+        <span className="block truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           Alumni Connect
         </span>
-        <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-          SPU Portal
+        <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+          Sardar Patel University
         </span>
       </div>
     )}
@@ -60,7 +65,6 @@ const Layout = () => {
     navigate('/login');
   }, [logout, navigate]);
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -72,7 +76,6 @@ const Layout = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Close profile dropdown on outside click or Escape
   useEffect(() => {
     if (!profileDropdownOpen) return undefined;
     const onClickOutside = (e) => {
@@ -93,18 +96,8 @@ const Layout = () => {
 
   const getNavigationSections = () => {
     const workspace = [
-      {
-        name: 'Dashboard',
-        href: '/dashboard',
-        icon: Home,
-        current: location.pathname === '/dashboard',
-      },
-      {
-        name: 'Messages',
-        href: '/messages',
-        icon: MessageSquare,
-        current: location.pathname.startsWith('/messages'),
-      },
+      { name: 'Dashboard', href: '/dashboard', icon: Home, current: location.pathname === '/dashboard' },
+      { name: 'Messages', href: '/messages', icon: MessageSquare, current: location.pathname.startsWith('/messages') },
       {
         name: 'Notifications',
         href: '/notifications',
@@ -118,239 +111,124 @@ const Layout = () => {
 
     if (user?.role === 'student') {
       roleItems.push(
-        {
-          name: 'Alumni Directory',
-          href: '/alumni',
-          icon: Users,
-          current: location.pathname === '/alumni',
-        },
-        {
-          name: 'Jobs',
-          href: '/jobs',
-          icon: Briefcase,
-          current: location.pathname.startsWith('/jobs'),
-        },
-        {
-          name: 'MOUs',
-          href: '/mou',
-          icon: FileText,
-          current: location.pathname.startsWith('/mou'),
-        },
-        {
-          name: 'Events',
-          href: '/events',
-          icon: Calendar,
-          current: location.pathname.startsWith('/events'),
-        },
-        {
-          name: 'Notices',
-          href: '/notices',
-          icon: BookOpen,
-          current: location.pathname.startsWith('/notices'),
-        }
+        { name: 'Alumni Directory', href: '/alumni', icon: Users, current: location.pathname === '/alumni' },
+        { name: 'Jobs', href: '/jobs', icon: Briefcase, current: location.pathname.startsWith('/jobs') },
+        { name: 'MOUs', href: '/mou', icon: FileText, current: location.pathname.startsWith('/mou') },
+        { name: 'Events', href: '/events', icon: Calendar, current: location.pathname.startsWith('/events') },
+        { name: 'Notices', href: '/notices', icon: BookOpen, current: location.pathname.startsWith('/notices') }
       );
     }
 
     if (user?.role === 'alumni') {
       roleItems.push(
-        {
-          name: 'Student Directory',
-          href: '/alumni',
-          icon: Users,
-          current: location.pathname === '/alumni',
-        },
-        {
-          name: 'Connection Requests',
-          href: '/connections',
-          icon: UserCheck,
-          current: location.pathname === '/connections',
-        },
+        { name: 'Directory', href: '/alumni', icon: Users, current: location.pathname === '/alumni' },
+        { name: 'Requests', href: '/connections', icon: UserCheck, current: location.pathname === '/connections' },
         {
           name: 'Jobs',
           href: '/jobs',
           icon: Briefcase,
           current: location.pathname === '/jobs' || (location.pathname.startsWith('/jobs/') && location.pathname !== '/jobs/post'),
         },
-        {
-          name: 'Post Job',
-          href: '/jobs/post',
-          icon: Briefcase,
-          current: location.pathname === '/jobs/post',
-        },
-        {
-          name: 'MOUs',
-          href: '/mou',
-          icon: FileText,
-          current: location.pathname.startsWith('/mou'),
-        },
-        {
-          name: 'Events',
-          href: '/events',
-          icon: Calendar,
-          current: location.pathname.startsWith('/events'),
-        },
-        {
-          name: 'Notices',
-          href: '/notices',
-          icon: BookOpen,
-          current: location.pathname.startsWith('/notices'),
-        }
+        { name: 'Post Job', href: '/jobs/post', icon: Briefcase, current: location.pathname === '/jobs/post' },
+        { name: 'MOUs', href: '/mou', icon: FileText, current: location.pathname.startsWith('/mou') },
+        { name: 'Events', href: '/events', icon: Calendar, current: location.pathname.startsWith('/events') },
+        { name: 'Notices', href: '/notices', icon: BookOpen, current: location.pathname.startsWith('/notices') }
       );
     }
 
     if (user?.role === 'admin') {
       roleItems.push(
-        {
-          name: 'User Management',
-          href: '/admin/users',
-          icon: Users,
-          current: location.pathname === '/admin/users',
-        },
-        {
-          name: 'Job Management',
-          href: '/admin/jobs',
-          icon: Briefcase,
-          current: location.pathname === '/admin/jobs',
-        },
-        {
-          name: 'MOU Management',
-          href: '/admin/mou',
-          icon: FileText,
-          current: location.pathname === '/admin/mou',
-        },
-        {
-          name: 'Event Management',
-          href: '/admin/events',
-          icon: Calendar,
-          current: location.pathname === '/admin/events',
-        },
-        {
-          name: 'Notice Management',
-          href: '/admin/notices',
-          icon: BookOpen,
-          current: location.pathname === '/admin/notices',
-        },
-        {
-          name: 'Analytics',
-          href: '/admin/analytics',
-          icon: BarChart3,
-          current: location.pathname === '/admin/analytics',
-        },
-        {
-          name: 'Login Activity',
-          href: '/admin/logins',
-          icon: Activity,
-          current: location.pathname === '/admin/logins',
-        }
+        { name: 'Users', href: '/admin/users', icon: Users, current: location.pathname === '/admin/users' },
+        { name: 'Jobs', href: '/admin/jobs', icon: Briefcase, current: location.pathname === '/admin/jobs' },
+        { name: 'MOUs', href: '/admin/mou', icon: FileText, current: location.pathname === '/admin/mou' },
+        { name: 'Events', href: '/admin/events', icon: Calendar, current: location.pathname === '/admin/events' },
+        { name: 'Notices', href: '/admin/notices', icon: BookOpen, current: location.pathname === '/admin/notices' },
+        { name: 'Analytics', href: '/admin/analytics', icon: BarChart3, current: location.pathname === '/admin/analytics' },
+        { name: 'Login Activity', href: '/admin/logins', icon: Activity, current: location.pathname === '/admin/logins' }
       );
     }
 
     const account = [
-      {
-        name: 'Profile',
-        href: '/profile',
-        icon: User,
-        current: location.pathname === '/profile',
-      },
-      {
-        name: 'Settings',
-        href: '/settings',
-        icon: Settings,
-        current: location.pathname === '/settings',
-      },
+      { name: 'Profile', href: '/profile', icon: User, current: location.pathname === '/profile' },
+      { name: 'Settings', href: '/settings', icon: Settings, current: location.pathname === '/settings' },
     ];
 
     return [
       { label: 'Workspace', items: workspace },
-      { label: user?.role === 'admin' ? 'Administration' : 'Network & Resources', items: roleItems },
+      { label: user?.role === 'admin' ? 'Administration' : 'Network & Campus', items: roleItems },
       { label: 'Account', items: account },
     ];
   };
 
   const sections = getNavigationSections();
   const navigationItems = sections.flatMap((s) => s.items);
-  const avatarUrl = resolveAssetUrl(user?.profile?.avatar);
+  const currentTitle = navigationItems.find((item) => item.current)?.name || 'Dashboard';
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 overflow-x-hidden">
+    <div className="flex min-h-screen bg-canvas text-ink overflow-x-hidden">
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-zinc-950/40 backdrop-blur-[1px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
+      {/* Slim Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-soft-lg dark:shadow-none border-r border-slate-200/70 dark:border-slate-800 transform transition-all duration-300 ease-in-out lg:static lg:inset-0 lg:shadow-none ${
-          isCollapsed ? 'w-20 lg:w-20' : 'w-64 lg:w-64'
-        } ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0 flex flex-col lg:h-screen lg:sticky top-0 lg:flex-shrink-0`}
+        aria-label="Sidebar navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-all duration-200 ease-out lg:static lg:h-screen lg:sticky top-0 lg:flex-shrink-0 ${
+          isCollapsed ? 'w-[72px]' : 'w-60'
+        } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
       >
-        {/* Logo */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-slate-200/70 dark:border-slate-800">
+        <div className="flex h-16 items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-4">
           <AppLogo isCollapsed={isCollapsed} />
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setIsCollapsed(!isCollapsed)}
-              className="lg:inline-flex hidden p-1.5 rounded-lg text-slate-400 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {isCollapsed ? <Menu className="w-5 h-5" /> : <X className="w-5 h-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden p-1.5 rounded-lg text-slate-400 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Close navigation menu"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsCollapsed((prev) => !prev)}
+            className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isCollapsed ? <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} /> : <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            aria-label="Close navigation menu"
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
+          </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 px-3 py-5 space-y-5 overflow-y-auto scrollbar-thin">
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4 scrollbar-thin">
           {sections.map((section) => (
             <div key={section.label}>
               {!isCollapsed && (
-                <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                   {section.label}
                 </p>
               )}
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   return (
                     <Link
                       key={item.name}
                       to={item.href}
-                      className={`sidebar-item flex items-center justify-between group relative ${
-                        item.current ? 'sidebar-item-active' : 'sidebar-item-inactive'
-                      }`}
                       onClick={() => setSidebarOpen(false)}
                       title={item.name}
+                      className={`sidebar-item justify-between ${
+                        item.current ? 'sidebar-item-active' : 'sidebar-item-inactive'
+                      } ${isCollapsed ? 'justify-center px-2' : ''}`}
                     >
-                      <div className="flex items-center truncate">
-                        <Icon
-                          className={`w-5 h-5 mr-2 lg:mr-3 flex-shrink-0 transition-transform group-hover:scale-110 ${
-                            isCollapsed ? 'scale-110 mr-0' : ''
-                          }`}
-                        />
-                        <span
-                          className={`truncate transition-opacity duration-200 ${
-                            isCollapsed ? 'opacity-0 w-0 lg:hidden' : 'block'
-                          }`}
-                        >
-                          {item.name}
-                        </span>
-                      </div>
-                      {item.badge && (
-                        <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold leading-none text-white bg-error-500 rounded-full min-w-[1.25rem] h-5 flex-shrink-0 ml-2">
+                      <span className="flex items-center gap-2.5 truncate">
+                        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                        {!isCollapsed && <span className="truncate">{item.name}</span>}
+                      </span>
+                      {!isCollapsed && item.badge && (
+                        <span className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-md bg-primary-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                           {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}
@@ -362,152 +240,131 @@ const Layout = () => {
           ))}
         </nav>
 
-        {/* User info */}
-        <div className="px-4 py-3.5 border-t border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-          <div className="flex items-center justify-between gap-2">
+        <div className="border-t border-zinc-200 dark:border-zinc-800 p-3">
+          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between gap-2'}`}>
             {!isCollapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   {user?.name}
                 </p>
-                <span className="inline-flex items-center mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">
+                <Badge variant="accent" className="mt-1 capitalize text-[10px]">
                   {user?.role}
-                </span>
+                </Badge>
               </div>
             )}
             <button
               type="button"
               onClick={handleLogout}
-              className="p-2 text-slate-400 dark:text-slate-300 hover:text-error-600 hover:bg-error-50 dark:hover:bg-slate-800 rounded-lg transition-all duration-200"
-              title="Logout"
-              aria-label="Logout"
+              title="Sign out"
+              aria-label="Sign out"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-red-400"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main content */}
-      <div className="flex flex-col flex-1 relative z-10 overflow-hidden min-h-0">
-        {/* Top bar */}
-        <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-slate-200/70 dark:border-slate-800 shadow-sm transition-all duration-300">
-          <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8 gap-3">
-            {/* Mobile menu button */}
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-500 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              aria-label="Open navigation menu"
-            >
-              <Menu className="w-6 h-6" />
-            </button>
-
-            {/* Page title */}
-            <div className="flex-1 min-w-0">
-              <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 tracking-tight truncate">
-                {navigationItems.find((item) => item.current)?.name || 'Dashboard'}
+      {/* Main Content Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm">
+          <div className="mx-auto flex h-16 max-w-container items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                aria-label="Open navigation menu"
+              >
+                <Menu className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+              <h1 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                {currentTitle}
               </h1>
             </div>
 
-            {/* Global Command Search button */}
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              className="hidden sm:inline-flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/80 px-3.5 py-1.5 text-sm text-slate-500 dark:text-slate-400 hover:border-primary-300 dark:hover:border-primary-700 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-            >
-              <Search className="w-4 h-4" />
-              <span>Quick search...</span>
-              <kbd className="rounded-md bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 border border-slate-200 dark:border-slate-700">
-                Ctrl K
-              </kbd>
-            </button>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="hidden sm:inline-flex items-center gap-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3 py-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
+              >
+                <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Search...</span>
+                <kbd className="rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+                  Ctrl K
+                </kbd>
+              </button>
 
-            {/* Mobile search icon */}
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              aria-label="Quick search"
-              className="sm:hidden p-2 rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <Search className="w-5 h-5" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                aria-label="Global search"
+                className="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+              >
+                <Search className="h-4 w-4" strokeWidth={1.75} />
+              </button>
 
-            {/* Right side items */}
-            <div className="flex items-center space-x-2 sm:space-x-3">
               <Link
                 to="/notifications"
                 aria-label="Notifications"
-                className="relative p-2 rounded-full text-slate-500 hover:text-primary-600 hover:bg-primary-50 dark:text-slate-300 dark:hover:text-primary-400 dark:hover:bg-slate-800 transition-all duration-200"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
               >
-                <Bell className="w-5 h-5" />
+                <Bell className="h-4 w-4" strokeWidth={1.75} />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-error-500 ring-2 ring-white dark:ring-slate-900 rounded-full" />
+                  <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary-600 dark:bg-primary-400" />
                 )}
               </Link>
 
               <ThemeToggle />
 
-              {/* Profile dropdown */}
               <div className="relative" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setProfileDropdownOpen((prev) => !prev)}
-                  className="flex items-center space-x-2 p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                  className="inline-flex items-center gap-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
                 >
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt={user?.name || 'User avatar'}
-                      className="w-8 h-8 rounded-full object-cover shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
-                    />
-                  ) : (
-                    <div className="w-8 h-8 bg-gradient-to-tr from-primary-600 to-indigo-500 rounded-full flex items-center justify-center shadow-sm">
-                      <span className="text-white text-sm font-semibold">
-                        {user?.name?.charAt(0)?.toUpperCase()}
-                      </span>
-                    </div>
-                  )}
-                  <span className="hidden md:block text-sm font-medium text-slate-700 dark:text-slate-200">
+                  <Avatar src={user?.profile?.avatar} name={user?.name} size="xs" />
+                  <span className="hidden md:block max-w-[120px] truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
                     {user?.name}
                   </span>
-                  <ChevronDown className="hidden md:block w-4 h-4 text-slate-400" />
+                  <ChevronDown className="hidden md:block h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
                 </button>
 
                 {profileDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-52 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg rounded-2xl shadow-soft-lg border border-slate-200/70 dark:border-slate-700/80 py-1.5 z-50">
-                    <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
-                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  <div className="animate-fade-subtle absolute right-0 mt-2 w-52 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 py-1.5 shadow-elevated z-50">
+                    <div className="border-b border-zinc-100 dark:border-zinc-800 px-3.5 py-2">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         {user?.name}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                         {user?.email}
                       </p>
                     </div>
                     <Link
                       to="/profile"
-                      className="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
                       onClick={() => setProfileDropdownOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                     >
-                      <User className="w-4 h-4 mr-3" />
+                      <User className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Profile
                     </Link>
                     <Link
                       to="/settings"
-                      className="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
                       onClick={() => setProfileDropdownOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                     >
-                      <Settings className="w-4 h-4 mr-3" />
+                      <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Settings
                     </Link>
-                    <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
+                    <div className="my-1 h-px bg-zinc-100 dark:bg-zinc-800" />
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex items-center w-full text-left px-4 py-2 text-sm text-error-600 dark:text-error-400 hover:bg-error-50 dark:hover:bg-slate-800 transition-colors"
+                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-800"
                     >
-                      <LogOut className="w-4 h-4 mr-3" />
-                      Logout
+                      <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Sign Out
                     </button>
                   </div>
                 )}
@@ -516,9 +373,8 @@ const Layout = () => {
           </div>
         </header>
 
-        {/* Page content */}
-        <main className="flex-1 p-4 sm:p-6 overflow-y-auto scrollbar-thin">
-          <div className="mx-auto max-w-7xl">
+        <main className="flex-1 py-6 sm:py-8">
+          <div className="mx-auto max-w-container px-4 sm:px-6 lg:px-8">
             <Outlet />
           </div>
         </main>
