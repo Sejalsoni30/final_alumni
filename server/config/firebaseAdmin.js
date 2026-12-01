@@ -1,12 +1,10 @@
-const admin = require('firebase-admin');
-
-let firebaseInitialized = false;
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 
 /** Initialize Firebase Admin SDK using service account env variables (or JSON). */
 const initFirebaseAdmin = () => {
-  if (firebaseInitialized || admin.apps.length > 0) {
-    firebaseInitialized = true;
-    return admin;
+  if (getApps().length > 0) {
+    return getApps()[0];
   }
 
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -18,38 +16,47 @@ const initFirebaseAdmin = () => {
 
   if (serviceAccountJson) {
     const parsed = JSON.parse(serviceAccountJson);
-    admin.initializeApp({
-      credential: admin.credential.cert(parsed),
+    return initializeApp({
+      credential: cert(parsed),
     });
-    firebaseInitialized = true;
-  } else if (projectId && clientEmail && privateKey) {
-    admin.initializeApp({
-      credential: admin.credential.cert({
+  }
+
+  if (projectId && clientEmail && privateKey) {
+    return initializeApp({
+      credential: cert({
         projectId,
         clientEmail,
         privateKey,
       }),
     });
-    firebaseInitialized = true;
-  } else {
-    console.warn(
-      'Firebase Admin credentials missing: set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in server/.env'
-    );
   }
 
-  return admin;
+  console.warn(
+    'Firebase Admin credentials missing: set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in server/.env'
+  );
+  return null;
 };
 
 initFirebaseAdmin();
 
-/** Verify a Firebase ID token and return decoded claims. */
-const verifyFirebaseToken = async (idToken) => {
-  if (!admin.apps.length) {
+const isFirebaseAdminConfigured = () => getApps().length > 0;
+
+const getFirebaseAuth = () => {
+  if (!isFirebaseAdminConfigured()) {
     throw new Error(
       'Firebase Admin is not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY.'
     );
   }
-  return admin.auth().verifyIdToken(idToken);
+  return getAuth();
 };
 
-module.exports = { admin, verifyFirebaseToken };
+/** Verify a Firebase ID token and return decoded claims. */
+const verifyFirebaseToken = async (idToken) => {
+  return getFirebaseAuth().verifyIdToken(idToken);
+};
+
+module.exports = {
+  isFirebaseAdminConfigured,
+  getFirebaseAuth,
+  verifyFirebaseToken,
+};
