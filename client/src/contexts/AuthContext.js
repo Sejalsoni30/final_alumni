@@ -172,6 +172,9 @@ export const AuthProvider = ({ children }) => {
         const response = await api.get('/auth/me', {
           headers: { Authorization: `Bearer ${idToken}` },
         });
+        if (!response.data?.role) {
+          throw new Error('Invalid user payload from /api/auth/me');
+        }
         localStorage.setItem('user', JSON.stringify(response.data));
         dispatch({
           type: AUTH_ACTIONS.LOAD_USER_SUCCESS,
@@ -207,7 +210,12 @@ export const AuthProvider = ({ children }) => {
         { headers: { Authorization: `Bearer ${idToken}` } }
       );
 
-      const { user } = response.data;
+      const { user } = response.data || {};
+      if (!user || !user.role) {
+        throw new Error(
+          'Backend API returned an invalid response. Check that REACT_APP_API_URL points to your running Express server.'
+        );
+      }
 
       if (role && user.role !== role) {
         await signOut(auth);
@@ -273,7 +281,13 @@ export const AuthProvider = ({ children }) => {
         { headers: { Authorization: `Bearer ${idToken}` } }
       );
 
-      const { user } = response.data;
+      const { user } = response.data || {};
+      if (!user || !user.role) {
+        throw new Error(
+          'Backend API returned an invalid response. Check that REACT_APP_API_URL points to your running Express server.'
+        );
+      }
+
       localStorage.setItem('token', idToken);
       localStorage.setItem('user', JSON.stringify(user));
 

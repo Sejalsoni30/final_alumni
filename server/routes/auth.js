@@ -90,7 +90,10 @@ router.post(
       });
     } catch (error) {
       console.error('Register error:', error);
-      res.status(500).json({ message: 'Server error' });
+      const isConfigError = error.message?.includes('is not configured');
+      res.status(isConfigError ? 503 : 500).json({
+        message: isConfigError ? error.message : 'Server error',
+      });
     }
   }
 );
@@ -155,7 +158,10 @@ const handleFirebaseLogin = async (req, res, requiredRole = null) => {
     });
   } catch (error) {
     console.error('Firebase login error:', error);
-    res.status(401).json({ message: 'Invalid Firebase credentials' });
+    const isConfigError = error.message?.includes('is not configured');
+    res.status(isConfigError ? 503 : 401).json({
+      message: isConfigError ? error.message : 'Invalid Firebase credentials',
+    });
   }
 };
 

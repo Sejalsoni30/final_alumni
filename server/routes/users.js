@@ -1,6 +1,6 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
-const { admin } = require('../config/firebaseAdmin');
+const { isFirebaseAdminConfigured, getFirebaseAuth } = require('../config/firebaseAdmin');
 const { getSupabase } = require('../config/supabase');
 const { serializeUser, serializeUserSummary } = require('../utils/serializers');
 const { auth, authorize } = require('../middleware/auth');
@@ -471,7 +471,7 @@ router.put(
         return res.status(400).json({ message: 'Firebase account not linked' });
       }
 
-      await admin.auth().updateUser(req.user.firebaseUid, {
+      await getFirebaseAuth().updateUser(req.user.firebaseUid, {
         password: req.body.newPassword,
       });
 
@@ -566,9 +566,9 @@ router.put(
       }
 
       // Sync activation / displayName to Firebase Auth if linked
-      if (existing.firebase_uid && admin.apps.length > 0) {
+      if (existing.firebase_uid && isFirebaseAdminConfigured()) {
         try {
-          await admin.auth().updateUser(existing.firebase_uid, {
+          await getFirebaseAuth().updateUser(existing.firebase_uid, {
             ...(name ? { displayName: name } : {}),
             ...(isActive !== undefined ? { disabled: !isActive } : {}),
           });
@@ -607,9 +607,9 @@ router.delete('/:id', auth, authorize('admin'), async (req, res) => {
       return res.status(500).json({ message: 'Server error' });
     }
 
-    if (userRow.firebase_uid && admin.apps.length > 0) {
+    if (userRow.firebase_uid && isFirebaseAdminConfigured()) {
       try {
-        await admin.auth().deleteUser(userRow.firebase_uid);
+        await getFirebaseAuth().deleteUser(userRow.firebase_uid);
       } catch (fbErr) {
         console.warn('Firebase delete user warning:', fbErr.message);
       }
