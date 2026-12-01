@@ -1,2 +1,10 @@
 **/node_modules/
 .DS_Store
+
+# Environment files (keep .env.example templates)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
