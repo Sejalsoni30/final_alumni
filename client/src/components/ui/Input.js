@@ -26,6 +26,13 @@ const FieldShell = ({ id, label, error, hint, required, className = '', children
   </div>
 );
 
+const renderFieldIcon = (icon) => {
+  if (!icon) return null;
+  if (React.isValidElement(icon)) return icon;
+  const IconComp = icon;
+  return <IconComp className="h-4 w-4" strokeWidth={1.75} />;
+};
+
 export const Input = React.forwardRef(
   (
     {
@@ -34,7 +41,7 @@ export const Input = React.forwardRef(
       error,
       hint,
       required,
-      leftIcon: LeftIcon,
+      leftIcon,
       rightElement,
       className = '',
       inputClassName = '',
@@ -44,16 +51,16 @@ export const Input = React.forwardRef(
   ) => (
     <FieldShell id={id} label={label} error={error} hint={hint} required={required} className={className}>
       <div className="relative">
-        {LeftIcon && (
+        {leftIcon && (
           <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-zinc-400">
-            <LeftIcon className="h-4 w-4" strokeWidth={1.75} />
+            {renderFieldIcon(leftIcon)}
           </div>
         )}
         <input
           ref={ref}
           id={id}
           aria-invalid={Boolean(error)}
-          className={`${baseFieldClass} ${LeftIcon ? 'pl-9' : ''} ${
+          className={`${baseFieldClass} ${leftIcon ? 'pl-9' : ''} ${
             rightElement ? 'pr-10' : ''
           } ${error ? 'border-red-500 dark:border-red-500' : ''} ${inputClassName}`}
           {...props}

@@ -18,6 +18,16 @@ const SIZE_CLASSES = {
 };
 
 /**
+ * Renders either a pre-built icon element (<Icon />) or a component reference (Icon).
+ */
+const renderButtonIcon = (icon) => {
+  if (!icon) return null;
+  if (React.isValidElement(icon)) return icon;
+  const IconComp = icon;
+  return <IconComp className="h-4 w-4 shrink-0" strokeWidth={1.75} />;
+};
+
+/**
  * Minimalist button primitive with loading state and accessible focus ring.
  */
 const Button = React.forwardRef(
@@ -30,8 +40,8 @@ const Button = React.forwardRef(
       loading = false,
       disabled = false,
       fullWidth = false,
-      leftIcon: LeftIcon,
-      rightIcon: RightIcon,
+      leftIcon,
+      rightIcon,
       className = '',
       ...props
     },
@@ -57,12 +67,10 @@ const Button = React.forwardRef(
             className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
           />
         ) : (
-          LeftIcon && <LeftIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          renderButtonIcon(leftIcon)
         )}
         <span>{children}</span>
-        {!loading && RightIcon && (
-          <RightIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-        )}
+        {!loading && renderButtonIcon(rightIcon)}
       </button>
     );
   }
