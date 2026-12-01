@@ -46,16 +46,28 @@ const additionalOrigins = process.env.ALLOWED_ORIGINS
   : [];
 
 const corsWhitelist = [...new Set([...allowedOrigins, ...additionalOrigins])];
+const vercelProjectOriginPattern = /^https:\/\/final-alumni[a-z0-9-]*\.vercel\.app$/i;
+
+const isOriginAllowed = (origin) => {
+  if (!origin || process.env.NODE_ENV !== 'production') return true;
+  if (corsWhitelist.includes(origin)) return true;
+  if (vercelProjectOriginPattern.test(origin)) return true;
+  return corsWhitelist.some((allowed) => {
+    if (!allowed.includes('*')) return false;
+    const regex = new RegExp(
+      `^${allowed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`,
+      'i'
+    );
+    return regex.test(origin);
+  });
+};
 
 const corsOptions = {
   origin: (origin, callback) => {
-    if (!origin || process.env.NODE_ENV !== 'production') {
+    if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    if (corsWhitelist.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error(`CORS policy does not allow access from ${origin}`));
+    return callback(null, false);
   },
   credentials: true,
   optionsSuccessStatus: 200,
