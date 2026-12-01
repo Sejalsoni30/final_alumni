@@ -1,7 +1,15 @@
+const axios = require('axios');
+const jwt = require('jsonwebtoken');
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 
-/** Initialize Firebase Admin SDK using service account env variables (or JSON). */
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedCerts = null;
+let certsExpiresAt = 0;
+
+/** Initialize Firebase Admin SDK when full service account credentials are provided. */
 const initFirebaseAdmin = () => {
   if (getApps().length > 0) {
     return getApps()[0];
@@ -31,9 +39,11 @@ const initFirebaseAdmin = () => {
     });
   }
 
-  console.warn(
-    'Firebase Admin credentials missing: set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in server/.env'
-  );
+  if (!projectId) {
+    console.warn(
+      'Firebase credentials missing: set FIREBASE_PROJECT_ID (plus optional service account keys) in server/.env'
+    );
+  }
   return null;
 };
 
@@ -44,15 +54,64 @@ const isFirebaseAdminConfigured = () => getApps().length > 0;
 const getFirebaseAuth = () => {
   if (!isFirebaseAdminConfigured()) {
     throw new Error(
-      'Firebase Admin is not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY.'
+      'Firebase Admin service account is not configured. Set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY.'
     );
   }
   return getAuth();
 };
 
-/** Verify a Firebase ID token and return decoded claims. */
+const fetchGooglePublicCerts = async () => {
+  if (cachedCerts && Date.now() < certsExpiresAt) {
+    return cachedCerts;
+  }
+  const response = await axios.get(GOOGLE_CERTS_URL, { timeout: 10000 });
+  const cacheControl = response.headers['cache-control'] || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+  const maxAgeSeconds = maxAgeMatch ? parseInt(maxAgeMatch[1], 10) : 3600;
+  cachedCerts = response.data;
+  certsExpiresAt = Date.now() + maxAgeSeconds * 1000;
+  return cachedCerts;
+};
+
+/**
+ * Verify a Firebase ID token. Uses Firebase Admin SDK when configured,
+ * or verifies RS256 signature against Google's public securetoken certs using FIREBASE_PROJECT_ID.
+ */
 const verifyFirebaseToken = async (idToken) => {
-  return getFirebaseAuth().verifyIdToken(idToken);
+  if (isFirebaseAdminConfigured()) {
+    return getAuth().verifyIdToken(idToken);
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) {
+    throw new Error('Firebase is not configured. Set FIREBASE_PROJECT_ID in server/.env.');
+  }
+
+  const decodedComplete = jwt.decode(idToken, { complete: true });
+  if (!decodedComplete || !decodedComplete.header?.kid || decodedComplete.header?.alg !== 'RS256') {
+    throw new Error('Invalid Firebase ID token header');
+  }
+
+  const certs = await fetchGooglePublicCerts();
+  const publicKey = certs[decodedComplete.header.kid];
+  if (!publicKey) {
+    throw new Error('Unable to find matching Google public key for Firebase token');
+  }
+
+  const verified = jwt.verify(idToken, publicKey, {
+    algorithms: ['RS256'],
+    audience: projectId,
+    issuer: `https://securetoken.google.com/${projectId}`,
+  });
+
+  if (!verified.sub || typeof verified.sub !== 'string') {
+    throw new Error('Invalid Firebase token subject');
+  }
+
+  return {
+    ...verified,
+    uid: verified.user_id || verified.sub,
+  };
 };
 
 module.exports = {
