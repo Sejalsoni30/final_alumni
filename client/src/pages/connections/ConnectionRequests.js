@@ -86,8 +86,7 @@ const ConnectionRequests = () => {
                       </Badge>
                     </div>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {req.student?.email}
-                      {req.student?.profile?.branch ? ` · ${req.student.profile.branch}` : ''}
+                      {req.student?.profile?.branch || 'Student'}
                       {req.student?.profile?.graduationYear
                         ? ` · Class of ${req.student.profile.graduationYear}`
                         : ''}

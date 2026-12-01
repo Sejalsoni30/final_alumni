@@ -21,7 +21,7 @@ const RoleLoginView = ({
   subtitle,
   emailLabel = 'Email address',
   passwordLabel = 'Password',
-  emailPlaceholder = 'you@spuvvn.edu',
+  emailPlaceholder = 'Enter your email address',
   passwordPlaceholder = 'Enter your password',
   icon: Icon,
   featuresTitle = 'Included in this workspace',

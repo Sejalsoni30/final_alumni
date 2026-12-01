@@ -1,14 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import toast from 'react-hot-toast';
 import {
   ArrowRight,
   Check,
   Eye,
   EyeOff,
   Search,
-  Copy,
   Mail,
   Briefcase,
   Calendar,
@@ -43,8 +41,6 @@ const PILLAR_ICONS = {
   'events-notices': Calendar,
   chat: MessageSquare,
 };
-
-const SUPPORT_EMAIL = 'alumni@spuvvn.edu';
 
 /**
  * Pre-login portal home and direct role-based sign-in experience.
@@ -123,15 +119,6 @@ const LoginPage = () => {
   const scrollToPortals = () => {
     const el = document.getElementById('portals');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const copySupportEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(SUPPORT_EMAIL);
-      toast.success('Support email copied to clipboard');
-    } catch {
-      toast.success(SUPPORT_EMAIL);
-    }
   };
 
   return (
@@ -352,7 +339,7 @@ const LoginPage = () => {
                     id="portal-email"
                     type="email"
                     label="Email address"
-                    placeholder={`${loginRole}@spuvvn.edu`}
+                    placeholder="Enter your email address"
                     autoComplete="email"
                     error={errors.email?.message}
                     {...register('email', {
@@ -697,7 +684,7 @@ const LoginPage = () => {
             type="email"
             label="Email address"
             required
-            placeholder="you@spuvvn.edu"
+            placeholder="Enter your registered email"
             value={resetEmail}
             onChange={(e) => setResetEmail(e.target.value)}
           />
@@ -721,27 +708,17 @@ const LoginPage = () => {
         size="sm"
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5 flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Portal Support Email
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                {SUPPORT_EMAIL}
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Copy className="h-3.5 w-3.5" strokeWidth={1.75} />}
-              onClick={copySupportEmail}
-            >
-              Copy
-            </Button>
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              University Helpdesk
+            </p>
+            <p className="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Sardar Patel University · Alumni Relations & Placement Cell
+            </p>
           </div>
           <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            Include your full name, graduation year or enrollment ID, and department so university
-            administrators can verify your record promptly.
+            Contact your department coordinator or the Training & Placement Office in Vallabh
+            Vidyanagar with your full name, batch year, and department for account verification.
           </p>
           <div className="flex justify-end">
             <Button variant="primary" size="sm" onClick={() => setShowContactModal(false)}>

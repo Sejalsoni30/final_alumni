@@ -53,17 +53,13 @@ const LoginActivity = () => {
   const filteredLogins = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return logins;
-    return logins.filter(
-      (l) =>
-        l.name?.toLowerCase().includes(q) || l.email?.toLowerCase().includes(q)
-    );
+    return logins.filter((l) => l.name?.toLowerCase().includes(q));
   }, [logins, searchTerm]);
 
   const handleExportCSV = () => {
-    const headers = ['Name', 'Email', 'Role', 'Last Login', 'Company', 'Branch'];
+    const headers = ['Name', 'Role', 'Last Login', 'Company', 'Branch'];
     const rows = filteredLogins.map((l) => [
       l.name || '',
-      l.email || '',
       l.role || '',
       l.lastLogin ? new Date(l.lastLogin).toISOString() : '',
       l.profile?.currentCompany || '',
@@ -92,7 +88,6 @@ const LoginActivity = () => {
           <Avatar src={row.profile?.avatar} name={row.name} size="sm" />
           <div className="min-w-0">
             <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">{row.name}</p>
-            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{row.email}</p>
           </div>
         </div>
       ),

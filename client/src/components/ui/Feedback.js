@@ -57,6 +57,7 @@ export const EmptyState = ({
 
 export const ErrorState = ({
   title = 'Something went wrong',
+  message,
   description = 'Unable to load this view. Please try again.',
   onRetry,
   className = '',
@@ -67,7 +68,9 @@ export const ErrorState = ({
   >
     <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-red-600 dark:text-red-400" strokeWidth={1.75} />
     <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{title}</h3>
-    <p className="mx-auto mt-1 max-w-md text-sm text-zinc-600 dark:text-zinc-400">{description}</p>
+    <p className="mx-auto mt-1 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
+      {message || description}
+    </p>
     {onRetry && (
       <div className="mt-5">
         <Button variant="secondary" size="sm" onClick={onRetry}>

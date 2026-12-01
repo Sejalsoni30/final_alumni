@@ -7,7 +7,7 @@ const StudentLogin = () => (
     role="student"
     title="Student Login"
     subtitle="Sign in to access your student dashboard"
-    emailPlaceholder="student@university.edu"
+    emailPlaceholder="Enter your email address"
     icon={Users}
     accent={{
       topBar: 'from-blue-500 via-indigo-500 to-cyan-400',

@@ -120,7 +120,9 @@ const UserManagement = () => {
           <Avatar src={row.profile?.avatar} name={row.name} size="sm" />
           <div className="min-w-0">
             <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">{row.name}</p>
-            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{row.email}</p>
+            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {row.profile?.currentCompany || row.profile?.branch || 'Portal member'}
+            </p>
           </div>
         </div>
       ),
@@ -264,7 +266,7 @@ const UserManagement = () => {
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Delete user permanently?"
-        description={`This removes ${deleteTarget?.name} (${deleteTarget?.email}) from the portal.`}
+        description={`This removes ${deleteTarget?.name || 'this user'} from the portal.`}
         size="sm"
       >
         <div className="space-y-4">
