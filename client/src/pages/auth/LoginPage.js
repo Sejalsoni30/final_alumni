@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Award,
   Users,
@@ -14,6 +15,12 @@ import {
   Sparkles,
   Mail,
   UserPlus,
+  ChevronDown,
+  ArrowUp,
+  Compass,
+  Layers,
+  Copy,
+  FileCheck,
 } from 'lucide-react';
 
 const ROLE_CARDS = [
@@ -33,7 +40,8 @@ const ROLE_CARDS = [
     delayMs: 140,
     theme: {
       topBar: 'from-blue-500 via-indigo-500 to-cyan-400',
-      iconWrap: 'bg-blue-50 text-blue-700 ring-blue-200/80 group-hover:bg-blue-600 group-hover:text-white group-hover:ring-blue-500',
+      iconWrap:
+        'bg-blue-50 text-blue-700 ring-blue-200/80 group-hover:bg-blue-600 group-hover:text-white group-hover:ring-blue-500',
       badge: 'bg-blue-50 text-blue-700 border-blue-200/80',
       check: 'text-blue-600',
       button:
@@ -58,7 +66,8 @@ const ROLE_CARDS = [
     delayMs: 240,
     theme: {
       topBar: 'from-emerald-500 via-teal-500 to-green-400',
-      iconWrap: 'bg-emerald-50 text-emerald-700 ring-emerald-200/80 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-500',
+      iconWrap:
+        'bg-emerald-50 text-emerald-700 ring-emerald-200/80 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-500',
       badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
       check: 'text-emerald-600',
       button:
@@ -83,7 +92,8 @@ const ROLE_CARDS = [
     delayMs: 340,
     theme: {
       topBar: 'from-violet-500 via-purple-500 to-fuchsia-400',
-      iconWrap: 'bg-violet-50 text-violet-700 ring-violet-200/80 group-hover:bg-violet-600 group-hover:text-white group-hover:ring-violet-500',
+      iconWrap:
+        'bg-violet-50 text-violet-700 ring-violet-200/80 group-hover:bg-violet-600 group-hover:text-white group-hover:ring-violet-500',
       badge: 'bg-violet-50 text-violet-700 border-violet-200/80',
       check: 'text-violet-600',
       button:
@@ -125,11 +135,77 @@ const FEATURE_HIGHLIGHTS = [
   },
 ];
 
+const PORTAL_PILLARS = [
+  { label: 'Dedicated Portals', value: '3 Roles', detail: 'Student, Alumni & Admin workspaces' },
+  { label: 'Campus Resources', value: 'Jobs & MOUs', detail: 'Curated internships, openings & partnerships' },
+  { label: 'Real-Time Alerts', value: 'Events & Notices', detail: 'Instant updates from university coordinators' },
+  { label: 'Direct Guidance', value: '1-on-1 Chat', detail: 'Verified student-alumni mentorship messaging' },
+];
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '01',
+    title: 'Create & Complete Profile',
+    description:
+      'Register as a Student or Alumni, then add your batch year, school, branch, skills, and LinkedIn to stand out.',
+    icon: UserPlus,
+    accent: 'text-sky-300 bg-sky-400/15 ring-sky-300/25',
+  },
+  {
+    step: '02',
+    title: 'Discover Mentors & MOUs',
+    description:
+      'Search the directory by graduation year or department, bookmark mentors, and explore active university MOUs.',
+    icon: Compass,
+    accent: 'text-emerald-300 bg-emerald-400/15 ring-emerald-300/25',
+  },
+  {
+    step: '03',
+    title: 'Connect & Launch Careers',
+    description:
+      'Apply to alumni-posted jobs, RSVP to campus seminars and reunions, and message connections directly.',
+    icon: Layers,
+    accent: 'text-amber-300 bg-amber-400/15 ring-amber-300/25',
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    question: 'Who can register on the Sardar Patel University Alumni Portal?',
+    answer:
+      'Current students and graduated alumni of Sardar Patel University can create an account from the registration page. Admin accounts are provisioned directly by authorized university staff.',
+  },
+  {
+    question: 'How do students message alumni mentors?',
+    answer:
+      'Browse the Alumni Directory inside your Student Dashboard, send a connection request to an alumnus, and start messaging directly once they accept your request.',
+  },
+  {
+    question: 'How can alumni post jobs or internship opportunities?',
+    answer:
+      'Sign in via Alumni Login, open Post Job from the sidebar or dashboard, and publish role details, eligibility, and application deadlines for students and peers.',
+  },
+  {
+    question: 'Where can I view university MOUs, events, and official notices?',
+    answer:
+      'All authenticated users have access to the MOUs, Events, and Notices sections from the left navigation sidebar or quick search (Ctrl+K).',
+  },
+];
+
 /** Check once whether the user prefers reduced motion. */
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const scrollToSection = (sectionId) => {
+  const el = document.getElementById(sectionId);
+  if (!el) return;
+  el.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'start',
+  });
+};
 
 const RoleCard = ({ card }) => {
   const Icon = card.icon;
@@ -161,13 +237,11 @@ const RoleCard = ({ card }) => {
       style={{ animationDelay: `${card.delayMs}ms` }}
       className={`animate-portal-reveal group relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/75 bg-white/95 p-7 sm:p-8 shadow-[0_22px_50px_-14px_rgba(2,6,23,0.5)] backdrop-blur-2xl transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_28px_65px_-12px_rgba(2,6,23,0.65)] active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${card.theme.borderHover}`}
     >
-      {/* Top accent bar */}
       <div
         aria-hidden="true"
         className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${card.theme.topBar} opacity-90 transition-opacity duration-300 group-hover:opacity-100`}
       />
 
-      {/* Subtle cursor spotlight */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 transition-opacity duration-300"
@@ -235,7 +309,22 @@ const PortalModal = ({ modalType, onClose }) => {
 
   if (!modalType) return null;
 
-  const isAbout = modalType === 'about';
+  const modalConfig = {
+    about: {
+      title: 'About Alumni Portal',
+      icon: Info,
+    },
+    help: {
+      title: 'Help Center',
+      icon: HelpCircle,
+    },
+    privacy: {
+      title: 'Terms & Privacy Policy',
+      icon: FileCheck,
+    },
+  }[modalType] || { title: 'Portal Info', icon: Info };
+
+  const ModalIcon = modalConfig.icon;
 
   return (
     <div
@@ -252,14 +341,14 @@ const PortalModal = ({ modalType, onClose }) => {
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
             <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300 ring-1 ring-amber-300/30">
-              {isAbout ? <Info className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
+              <ModalIcon className="h-5 w-5" />
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/90">
                 Sardar Patel University
               </p>
               <h3 id="portal-modal-title" className="text-lg font-bold text-white">
-                {isAbout ? 'About Alumni Portal' : 'Help Center'}
+                {modalConfig.title}
               </h3>
             </div>
           </div>
@@ -273,7 +362,7 @@ const PortalModal = ({ modalType, onClose }) => {
           </button>
         </div>
 
-        {isAbout ? (
+        {modalType === 'about' && (
           <div className="mt-5 space-y-4 text-sm leading-6 text-slate-300">
             <p>
               <strong className="text-white">Alumni Connect</strong> is the official digital bridge
@@ -294,7 +383,9 @@ const PortalModal = ({ modalType, onClose }) => {
               </li>
             </ul>
           </div>
-        ) : (
+        )}
+
+        {modalType === 'help' && (
           <div className="mt-5 space-y-4 text-sm leading-6 text-slate-300">
             <p>
               Select your role card on the portal page to sign in with your registered email and
@@ -306,7 +397,7 @@ const PortalModal = ({ modalType, onClose }) => {
                 <div>
                   <p className="font-semibold text-white">New Student or Alumni?</p>
                   <p className="text-slate-300">
-                    You can create a student or alumni account before signing in.
+                    Create a student or alumni account before signing in.
                   </p>
                   <Link
                     to="/register"
@@ -331,6 +422,19 @@ const PortalModal = ({ modalType, onClose }) => {
           </div>
         )}
 
+        {modalType === 'privacy' && (
+          <div className="mt-5 space-y-3 text-sm leading-6 text-slate-300">
+            <p>
+              Your profile details, academic records, and direct messages are accessible only to
+              authenticated members of the Sardar Patel University Alumni Portal.
+            </p>
+            <p>
+              Members agree to uphold respectful academic and professional conduct when posting job
+              openings, responding to mentorship requests, or collaborating on MOUs.
+            </p>
+          </div>
+        )}
+
         <div className="mt-6 flex justify-end">
           <button
             type="button"
@@ -347,36 +451,47 @@ const PortalModal = ({ modalType, onClose }) => {
 
 const LoginPage = () => {
   const [activeModal, setActiveModal] = useState(null);
+  const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const closeModal = useCallback(() => setActiveModal(null), []);
 
+  const handleCopySupportEmail = async () => {
+    const email = 'alumni@spu.edu.in';
+    try {
+      await navigator.clipboard.writeText(email);
+      toast.success(`Copied ${email} to clipboard`);
+    } catch {
+      toast.success(`Coordinator email: ${email}`);
+    }
+  };
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-950 text-white">
-      {/* GPU-friendly campus hero backdrop with subtle ambient motion */}
+    <div id="top" className="relative min-h-screen overflow-hidden bg-slate-950 text-white">
+      {/* GPU-friendly campus hero backdrop */}
       <div
         aria-hidden="true"
-        className="animate-campus-drift pointer-events-none absolute inset-0 bg-cover bg-center opacity-75"
+        className="animate-campus-drift pointer-events-none fixed inset-0 bg-cover bg-center opacity-70"
         style={{ backgroundImage: 'url(/login-bg.jpg)' }}
       />
 
-      {/* Multi-stop gradient overlay for strong contrast across mobile and desktop */}
+      {/* Multi-stop atmospheric overlays */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-950/60 to-slate-950/92"
+        className="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/85 via-slate-950/65 to-slate-950/95"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(30,64,175,0.28),_transparent_65%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(30,64,175,0.28),_transparent_65%)]"
       />
       <div
         aria-hidden="true"
-        className="animate-ambient-pulse pointer-events-none absolute -top-28 left-1/2 h-80 w-[42rem] -translate-x-1/2 rounded-full bg-amber-400/10 blur-3xl"
+        className="animate-ambient-pulse pointer-events-none fixed -top-28 left-1/2 h-80 w-[42rem] -translate-x-1/2 rounded-full bg-amber-400/10 blur-3xl"
       />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col justify-between px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {/* Top bar */}
         <header
           style={{ animationDelay: '0ms' }}
-          className="animate-portal-reveal flex flex-col gap-4 rounded-3xl border border-white/15 bg-slate-950/50 px-4 py-3.5 shadow-xl shadow-black/25 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-6"
+          className="animate-portal-reveal flex flex-col gap-4 rounded-3xl border border-white/15 bg-slate-950/55 px-4 py-3.5 shadow-xl shadow-black/25 backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between sm:px-6"
         >
           <div className="flex items-center gap-3.5">
             <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-slate-100 shadow-lg shadow-slate-950/25 ring-1 ring-white/50">
@@ -392,7 +507,28 @@ const LoginPage = () => {
             </div>
           </div>
 
-          <nav aria-label="Portal information" className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+          <nav aria-label="Primary landing navigation" className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <button
+              type="button"
+              onClick={() => scrollToSection('roles')}
+              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              Portals
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('how-it-works')}
+              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              How It Works
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('faq')}
+              className="hidden md:inline-flex rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              FAQ
+            </button>
             <button
               type="button"
               onClick={() => setActiveModal('about')}
@@ -431,12 +567,30 @@ const LoginPage = () => {
             <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-200/90 sm:text-lg">
               Connect with your alumni network and explore opportunities with a modern, interactive login experience.
             </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => scrollToSection('roles')}
+                className="inline-flex items-center gap-2 rounded-full bg-amber-300 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-400/20 transition hover:-translate-y-0.5 hover:bg-amber-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+              >
+                <span>Choose Your Portal</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-950/50 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/45 hover:bg-slate-900/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              >
+                <UserPlus className="h-4 w-4 text-amber-300" />
+                <span>New Member Registration</span>
+              </Link>
+            </div>
           </div>
 
           {/* Three primary role cards */}
           <section
+            id="roles"
             aria-label="Role login options"
-            className="mt-10 grid gap-6 sm:mt-12 md:grid-cols-2 lg:grid-cols-3"
+            className="mt-10 scroll-mt-8 grid gap-6 sm:mt-12 md:grid-cols-2 lg:grid-cols-3"
           >
             {ROLE_CARDS.map((card) => (
               <RoleCard key={card.id} card={card} />
@@ -445,8 +599,9 @@ const LoginPage = () => {
 
           {/* Four feature highlights */}
           <section
+            id="features"
             aria-label="Portal highlights"
-            className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="mt-10 scroll-mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
             {FEATURE_HIGHLIGHTS.map((feature) => {
               const Icon = feature.icon;
@@ -471,16 +626,290 @@ const LoginPage = () => {
               );
             })}
           </section>
+
+          {/* University Pillars Band */}
+          <section
+            id="pillars"
+            aria-label="Portal overview"
+            className="mt-14 scroll-mt-8 rounded-[32px] border border-white/15 bg-slate-950/60 p-6 sm:p-8 shadow-2xl backdrop-blur-xl"
+          >
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {PORTAL_PILLARS.map((pillar) => (
+                <div
+                  key={pillar.label}
+                  className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition hover:border-white/25 hover:bg-white/[0.07]"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300/90">
+                    {pillar.label}
+                  </p>
+                  <p className="mt-2 text-2xl font-extrabold tracking-tight text-white">
+                    {pillar.value}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                    {pillar.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* How It Works Section */}
+          <section id="how-it-works" aria-label="How the portal works" className="mt-14 scroll-mt-8">
+            <div className="text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.28em] text-amber-300">
+                Simple Onboarding
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                How Alumni Connect Works
+              </h2>
+              <p className="mx-auto mt-2 max-w-xl text-sm text-slate-300">
+                Get started in minutes and unlock mentorship, jobs, university MOUs, and campus events.
+              </p>
+            </div>
+
+            <div className="mt-8 grid gap-6 md:grid-cols-3">
+              {HOW_IT_WORKS_STEPS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.step}
+                    className="rounded-3xl border border-white/15 bg-slate-950/65 p-6 shadow-xl backdrop-blur-xl transition hover:-translate-y-1 hover:border-white/30"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className={`inline-flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ${item.accent}`}>
+                        <Icon className="h-6 w-6" />
+                      </div>
+                      <span className="text-2xl font-black tracking-tight text-white/20">
+                        {item.step}
+                      </span>
+                    </div>
+                    <h3 className="mt-5 text-lg font-bold text-white">{item.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-300">{item.description}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Interactive FAQ Section */}
+          <section id="faq" aria-label="Frequently asked questions" className="mt-14 scroll-mt-8">
+            <div className="mx-auto max-w-3xl rounded-[32px] border border-white/15 bg-slate-950/70 p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
+              <div className="text-center mb-6">
+                <p className="text-xs font-bold uppercase tracking-[0.28em] text-amber-300">
+                  Quick Answers
+                </p>
+                <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white">
+                  Frequently Asked Questions
+                </h2>
+              </div>
+
+              <div className="space-y-3">
+                {FAQ_ITEMS.map((faq, idx) => {
+                  const isOpen = openFaqIndex === idx;
+                  return (
+                    <div
+                      key={faq.question}
+                      className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] transition hover:border-white/25"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
+                        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                      >
+                        <span>{faq.question}</span>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-amber-300 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="border-t border-white/10 px-5 py-3.5 text-sm leading-6 text-slate-300">
+                          {faq.answer}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
         </main>
 
-        <footer className="mt-10 text-center text-xs text-slate-300/75">
-          Need a student or alumni account?{' '}
-          <Link
-            to="/register"
-            className="font-semibold text-amber-200 underline-offset-4 transition hover:text-amber-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
-          >
-            Register here
-          </Link>
+        {/* Functioning Interactive Footer */}
+        <footer className="mt-16 rounded-[32px] border border-white/15 bg-slate-950/80 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Brand & CTA */}
+            <div>
+              <div className="flex items-center gap-3">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow">
+                  <Award className="h-5 w-5 text-primary-600" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-white">
+                    Sardar Patel University
+                  </p>
+                  <p className="text-xs text-amber-200/85">Alumni Connect</p>
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-slate-300">
+                Connecting students, alumni mentors, and university leadership in one unified
+                career and partnership network.
+              </p>
+              <Link
+                to="/register"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-4 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+              >
+                <span>Join Alumni Network</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            {/* Portals Column */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+                Portals
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-slate-300">
+                <li>
+                  <Link
+                    to="/login/student"
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Student Login
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/login/alumni"
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Alumni Login
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/login/admin"
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Admin Login
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/register"
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Register Account
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Explore Page Column */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+                Explore
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-slate-300">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('roles')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Role Portals
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('features')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Portal Highlights
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('how-it-works')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    How It Works
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('faq')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    FAQ
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Support & Policies Column */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+                Support & Info
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-slate-300">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('about')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    About Portal
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('help')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Help Center
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('privacy')}
+                    className="transition hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    Terms & Privacy
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleCopySupportEmail}
+                    className="inline-flex items-center gap-1.5 transition hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>alumni@spu.edu.in</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-400 sm:flex-row">
+            <p>© {new Date().getFullYear()} Sardar Patel University — Alumni Connect. All rights reserved.</p>
+            <button
+              type="button"
+              onClick={() => scrollToSection('top')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-medium text-slate-200 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              <span>Back to top</span>
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </footer>
       </div>
 
