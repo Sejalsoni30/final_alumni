@@ -26,7 +26,7 @@ const DEFAULT_PREFS = {
 };
 
 const SettingsPage = () => {
-  const { user, logout, api } = useAuth();
+  const { user, logout, changePassword } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('general');
   const [loading, setLoading] = useState(false);
@@ -78,20 +78,19 @@ const SettingsPage = () => {
 
       setLoading(true);
       try {
-        await api.put('/users/password', passwordForm);
-        toast.success('Password updated successfully');
-        setPasswordForm({
-          currentPassword: '',
-          newPassword: '',
-          confirmPassword: '',
-        });
-      } catch (error) {
-        toast.error(error.response?.data?.message || 'Failed to change password');
+        const ok = await changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+        if (ok) {
+          setPasswordForm({
+            currentPassword: '',
+            newPassword: '',
+            confirmPassword: '',
+          });
+        }
       } finally {
         setLoading(false);
       }
     },
-    [api, passwordForm]
+    [changePassword, passwordForm]
   );
 
   if (!user) {
