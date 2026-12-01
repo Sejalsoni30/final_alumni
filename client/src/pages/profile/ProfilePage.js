@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth, resolveAssetUrl } from '../../contexts/AuthContext';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { Mail, Phone, MapPin, Calendar, Edit2, Save, Camera } from 'lucide-react';
 
@@ -34,7 +34,7 @@ const ProfilePage = () => {
         school: user.profile.school || '',
         skills: user.profile.skills ? user.profile.skills.join(', ') : '',
       });
-      setAvatarPreview(user.profile.avatar || null);
+      setAvatarPreview(resolveAssetUrl(user.profile.avatar));
       setAvatarFile(null);
     }
   }, [user, reset]);
@@ -89,7 +89,7 @@ const ProfilePage = () => {
         skills: user.profile.skills ? user.profile.skills.join(', ') : '',
       });
       setAvatarFile(null);
-      setAvatarPreview(user.profile.avatar || null);
+      setAvatarPreview(resolveAssetUrl(user.profile.avatar));
     }
   };
 

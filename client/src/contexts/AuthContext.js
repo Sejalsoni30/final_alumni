@@ -9,6 +9,20 @@ const api = axios.create({
     (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api'),
 });
 
+/** Resolve relative backend asset paths (e.g. /api/uploads/...) against the configured API origin. */
+export const resolveAssetUrl = (assetPath) => {
+  if (!assetPath) return null;
+  if (/^https?:\/\//i.test(assetPath) || assetPath.startsWith('blob:')) {
+    return assetPath;
+  }
+  const baseUrl = api.defaults.baseURL || '';
+  if (/^https?:\/\//i.test(baseUrl)) {
+    const apiOrigin = baseUrl.replace(/\/api\/?$/, '');
+    return `${apiOrigin}${assetPath.startsWith('/') ? '' : '/'}${assetPath}`;
+  }
+  return assetPath;
+};
+
 // Add token to requests
 api.interceptors.request.use(
   (config) => {

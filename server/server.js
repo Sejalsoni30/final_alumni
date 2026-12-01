@@ -17,8 +17,15 @@ const noticeRoutes = require('./routes/notices');
 
 const app = express();
 
+// Trust reverse proxy headers (required for rate limiting on Render/Railway)
+app.set('trust proxy', 1);
+
 // Security middleware
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
 // Rate limiting
 const limiter = rateLimit({

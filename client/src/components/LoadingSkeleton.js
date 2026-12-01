@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 
 const LoadingSkeleton = ({ className = '', height = 'h-12', width = 'w-full' }) => (
   <div 
