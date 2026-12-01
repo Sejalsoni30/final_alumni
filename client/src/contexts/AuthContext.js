@@ -14,11 +14,18 @@ import {
 } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../config/firebase';
 
+// Normalize API base URL so both https://host and https://host/api work cleanly
+const resolveApiBaseUrl = () => {
+  const configured = (process.env.REACT_APP_API_URL || '').trim().replace(/\/+$/, '');
+  if (configured) {
+    return configured.endsWith('/api') ? configured : `${configured}/api`;
+  }
+  return process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api';
+};
+
 // Create axios instance
 const api = axios.create({
-  baseURL:
-    process.env.REACT_APP_API_URL ||
-    (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '/api'),
+  baseURL: resolveApiBaseUrl(),
 });
 
 /** Resolve relative backend asset paths (e.g. /api/uploads/...) against the configured API origin. */
