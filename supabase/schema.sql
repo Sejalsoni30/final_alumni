@@ -19,8 +19,22 @@ create table if not exists public.users (
   id uuid primary key default gen_random_uuid(),
   firebase_uid text unique,
   name text not null,
+  first_name text,
+  last_name text,
   email text not null unique,
   role text not null check (role in ('student', 'alumni', 'admin')),
+  phone text,
+  graduation_year integer,
+  department text,
+  branch text,
+  student_id text,
+  current_company text,
+  current_position text,
+  location text,
+  skills text[] not null default '{}',
+  linkedin_url text,
+  portfolio_url text,
+  bio text,
   profile jsonb not null default '{}'::jsonb,
   is_verified boolean not null default false,
   is_active boolean not null default true,
@@ -32,6 +46,8 @@ create table if not exists public.users (
 create index if not exists idx_users_role_active on public.users (role, is_active);
 create index if not exists idx_users_firebase_uid on public.users (firebase_uid);
 create index if not exists idx_users_last_login on public.users (last_login desc);
+create index if not exists idx_users_graduation_year on public.users (graduation_year);
+create index if not exists idx_users_department on public.users (department);
 
 drop trigger if exists trg_users_updated_at on public.users;
 create trigger trg_users_updated_at

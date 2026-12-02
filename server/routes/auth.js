@@ -25,14 +25,71 @@ const router = express.Router();
 const extractBearerToken = (req) =>
   req.header('Authorization')?.replace('Bearer ', '') || req.body?.idToken;
 
+const normalizeSkills = (skills) => {
+  if (Array.isArray(skills)) {
+    return skills.map((s) => String(s).trim()).filter(Boolean);
+  }
+  if (typeof skills === 'string') {
+    return skills
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const splitNameParts = (fullName, firstName, lastName) => {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: (firstName || parts[0] || '').trim(),
+    lastName: (lastName || parts.slice(1).join(' ') || '').trim(),
+  };
+};
+
+const isMissingColumnError = (err) =>
+  err &&
+  (err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    /column .* does not exist/i.test(err.message || '') ||
+    /could not find the '.*' column/i.test(err.message || ''));
+
+const buildExtendedUserColumns = (profile, fullName) => {
+  const { firstName, lastName } = splitNameParts(fullName, profile.firstName, profile.lastName);
+  return {
+    first_name: firstName || null,
+    last_name: lastName || null,
+    phone: profile.phone || null,
+    graduation_year: profile.graduationYear ? Number(profile.graduationYear) : null,
+    department: profile.department || profile.school || null,
+    branch: profile.branch || profile.degree || null,
+    student_id: profile.studentId || null,
+    current_company: profile.currentCompany || null,
+    current_position: profile.currentPosition || profile.jobTitle || null,
+    location: profile.location || null,
+    skills: Array.isArray(profile.skills) ? profile.skills : [],
+    linkedin_url: profile.linkedin || null,
+    portfolio_url: profile.portfolio || profile.github || null,
+    bio: profile.bio || null,
+  };
+};
+
 // @route   POST /api/auth/register
 // @desc    Create Supabase user profile after Firebase Auth registration
 // @access  Private (requires valid Firebase ID token)
 router.post(
   '/register',
   [
-    body('name').trim().notEmpty().withMessage('Name is required'),
     body('role').isIn(['student', 'alumni']).withMessage('Role must be student or alumni'),
+    body().custom((_, { req }) => {
+      const combined = (
+        req.body.name ||
+        [req.body.firstName, req.body.lastName].filter(Boolean).join(' ')
+      ).trim();
+      if (!combined) {
+        throw new Error('Name is required');
+      }
+      return true;
+    }),
   ],
   async (req, res) => {
     try {
@@ -52,7 +109,35 @@ router.post(
         return res.status(400).json({ message: 'Verified email is required' });
       }
 
-      const { name, role } = req.body;
+      const {
+        name,
+        firstName,
+        lastName,
+        role,
+        phone,
+        graduationYear,
+        department,
+        school,
+        degree,
+        branch,
+        studentId,
+        currentCompany,
+        currentPosition,
+        jobTitle,
+        location,
+        skills,
+        linkedin,
+        portfolio,
+        github,
+        bio,
+      } = req.body;
+
+      const resolvedName = (
+        name ||
+        [firstName, lastName].filter(Boolean).join(' ')
+      ).trim();
+      const nameParts = splitNameParts(resolvedName, firstName, lastName);
+
       const supabase = getSupabase();
 
       const { data: existing } = await supabase
@@ -65,20 +150,58 @@ router.post(
         return res.status(400).json({ message: 'User already exists' });
       }
 
-      const { data: created, error } = await supabase
+      const normalizedSkills = normalizeSkills(skills);
+      const resolvedSchool = (school || department || '').trim();
+      const resolvedBranch = (branch || degree || '').trim();
+      const resolvedTitle = (jobTitle || currentPosition || '').trim();
+      const resolvedPortfolio = (portfolio || github || '').trim();
+
+      const profilePayload = {
+        avatar: '',
+        skills: normalizedSkills,
+        ...(nameParts.firstName ? { firstName: nameParts.firstName } : {}),
+        ...(nameParts.lastName ? { lastName: nameParts.lastName } : {}),
+        ...(phone ? { phone: String(phone).trim() } : {}),
+        ...(graduationYear ? { graduationYear: Number(graduationYear) } : {}),
+        ...(resolvedSchool ? { school: resolvedSchool, department: resolvedSchool } : {}),
+        ...(resolvedBranch ? { branch: resolvedBranch, degree: resolvedBranch } : {}),
+        ...(studentId ? { studentId: String(studentId).trim() } : {}),
+        ...(currentCompany ? { currentCompany: String(currentCompany).trim() } : {}),
+        ...(resolvedTitle ? { jobTitle: resolvedTitle, currentPosition: resolvedTitle } : {}),
+        ...(location ? { location: String(location).trim() } : {}),
+        ...(linkedin ? { linkedin: String(linkedin).trim() } : {}),
+        ...(resolvedPortfolio ? { github: resolvedPortfolio, portfolio: resolvedPortfolio } : {}),
+        ...(bio ? { bio: String(bio).trim() } : {}),
+      };
+
+      const baseInsert = {
+        firebase_uid: decoded.uid,
+        name: resolvedName,
+        email,
+        role,
+        profile: profilePayload,
+        is_verified: Boolean(decoded.email_verified),
+        is_active: true,
+        last_login: new Date().toISOString(),
+      };
+
+      let { data: created, error } = await supabase
         .from('users')
         .insert({
-          firebase_uid: decoded.uid,
-          name: name.trim(),
-          email,
-          role,
-          profile: { avatar: '', skills: [] },
-          is_verified: Boolean(decoded.email_verified),
-          is_active: true,
-          last_login: new Date().toISOString(),
+          ...baseInsert,
+          ...buildExtendedUserColumns(profilePayload, resolvedName),
         })
         .select('*')
         .single();
+
+      // Fall back gracefully if the Supabase SQL table has not added extended columns yet
+      if (isMissingColumnError(error)) {
+        ({ data: created, error } = await supabase
+          .from('users')
+          .insert(baseInsert)
+          .select('*')
+          .single());
+      }
 
       if (error) {
         console.error('Supabase user insert error:', error);
@@ -250,48 +373,85 @@ router.put(
 
       const {
         name,
+        firstName,
+        lastName,
         phone,
         bio,
         location,
         linkedin,
+        github,
+        portfolio,
         graduationYear,
         branch,
+        degree,
         school,
+        department,
+        studentId,
         currentCompany,
         jobTitle,
+        currentPosition,
         skills,
       } = req.body;
 
+      if (firstName !== undefined) nextProfile.firstName = firstName;
+      if (lastName !== undefined) nextProfile.lastName = lastName;
       if (phone !== undefined) nextProfile.phone = phone;
       if (bio !== undefined) nextProfile.bio = bio;
       if (location !== undefined) nextProfile.location = location;
       if (linkedin !== undefined) nextProfile.linkedin = linkedin;
+      if (github !== undefined || portfolio !== undefined) {
+        const link = portfolio ?? github;
+        nextProfile.github = link;
+        nextProfile.portfolio = link;
+      }
       if (graduationYear !== undefined) {
         nextProfile.graduationYear = graduationYear ? Number(graduationYear) : undefined;
       }
-      if (branch !== undefined) nextProfile.branch = branch;
-      if (school !== undefined) nextProfile.school = school;
+      if (branch !== undefined || degree !== undefined) {
+        const resolvedBranch = branch ?? degree;
+        nextProfile.branch = resolvedBranch;
+        nextProfile.degree = resolvedBranch;
+      }
+      if (school !== undefined || department !== undefined) {
+        const resolvedSchool = school ?? department;
+        nextProfile.school = resolvedSchool;
+        nextProfile.department = resolvedSchool;
+      }
+      if (studentId !== undefined) nextProfile.studentId = studentId;
       if (currentCompany !== undefined) nextProfile.currentCompany = currentCompany;
-      if (jobTitle !== undefined) nextProfile.jobTitle = jobTitle;
+      if (jobTitle !== undefined || currentPosition !== undefined) {
+        const resolvedTitle = jobTitle ?? currentPosition;
+        nextProfile.jobTitle = resolvedTitle;
+        nextProfile.currentPosition = resolvedTitle;
+      }
       if (skills !== undefined) {
-        nextProfile.skills =
-          typeof skills === 'string'
-            ? skills
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            : skills;
+        nextProfile.skills = normalizeSkills(skills);
       }
 
-      const { data: updated, error: updateError } = await supabase
+      const resolvedName = name ? name.trim() : currentRow.name;
+      const baseUpdate = {
+        ...(name ? { name: resolvedName } : {}),
+        profile: nextProfile,
+      };
+
+      let { data: updated, error: updateError } = await supabase
         .from('users')
         .update({
-          ...(name ? { name: name.trim() } : {}),
-          profile: nextProfile,
+          ...baseUpdate,
+          ...buildExtendedUserColumns(nextProfile, resolvedName),
         })
         .eq('id', req.user._id)
         .select('*')
         .single();
+
+      if (isMissingColumnError(updateError)) {
+        ({ data: updated, error: updateError } = await supabase
+          .from('users')
+          .update(baseUpdate)
+          .eq('id', req.user._id)
+          .select('*')
+          .single());
+      }
 
       if (updateError) {
         console.error('Profile update error:', updateError);

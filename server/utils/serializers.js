@@ -3,6 +3,32 @@
  * expected by the React client.
  */
 
+const mergeProfileColumns = (row) => {
+  const base = {
+    avatar: '',
+    skills: [],
+    ...(row.profile || {}),
+  };
+  if (row.first_name && !base.firstName) base.firstName = row.first_name;
+  if (row.last_name && !base.lastName) base.lastName = row.last_name;
+  if (row.phone && !base.phone) base.phone = row.phone;
+  if (row.graduation_year && !base.graduationYear) base.graduationYear = row.graduation_year;
+  if (row.department && !base.school) base.school = row.department;
+  if (row.department && !base.department) base.department = row.department;
+  if (row.branch && !base.branch) base.branch = row.branch;
+  if (row.student_id && !base.studentId) base.studentId = row.student_id;
+  if (row.current_company && !base.currentCompany) base.currentCompany = row.current_company;
+  if (row.current_position && !base.jobTitle) base.jobTitle = row.current_position;
+  if (row.location && !base.location) base.location = row.location;
+  if (Array.isArray(row.skills) && row.skills.length && (!base.skills || !base.skills.length)) {
+    base.skills = row.skills;
+  }
+  if (row.linkedin_url && !base.linkedin) base.linkedin = row.linkedin_url;
+  if (row.portfolio_url && !base.github) base.github = row.portfolio_url;
+  if (row.bio && !base.bio) base.bio = row.bio;
+  return base;
+};
+
 const serializeUser = (row) => {
   if (!row) return null;
   return {
@@ -12,11 +38,7 @@ const serializeUser = (row) => {
     name: row.name,
     email: row.email,
     role: row.role,
-    profile: {
-      avatar: '',
-      skills: [],
-      ...(row.profile || {}),
-    },
+    profile: mergeProfileColumns(row),
     isVerified: Boolean(row.is_verified),
     isActive: row.is_active !== false,
     lastLogin: row.last_login,
@@ -33,7 +55,7 @@ const serializeUserSummary = (row) => {
     name: row.name,
     email: row.email,
     role: row.role,
-    profile: row.profile || {},
+    profile: mergeProfileColumns(row),
   };
 };
 
