@@ -88,7 +88,8 @@ const formatFirebaseError = (error) => {
   if (code === 'auth/too-many-requests') {
     return 'Too many attempts. Please try again later.';
   }
-  return error?.response?.data?.message || error?.message || 'Authentication failed';
+  const validationMsg = error?.response?.data?.errors?.[0]?.msg;
+  return validationMsg || error?.response?.data?.message || error?.message || 'Authentication failed';
 };
 
 export const AuthProvider = ({ children }) => {
@@ -211,17 +212,40 @@ export const AuthProvider = ({ children }) => {
       );
       createdFirebaseUser = credential.user;
 
-      if (userData.name) {
-        await updateFirebaseProfile(credential.user, { displayName: userData.name.trim() });
+      const fullName = (
+        userData.name ||
+        [userData.firstName, userData.lastName].filter(Boolean).join(' ')
+      ).trim();
+
+      if (fullName) {
+        await updateFirebaseProfile(credential.user, { displayName: fullName });
       }
 
       const idToken = await credential.user.getIdToken(true);
       const response = await api.post(
         '/auth/register',
         {
-          name: userData.name,
+          name: fullName,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
           email: userData.email,
           role: userData.role,
+          phone: userData.phone,
+          graduationYear: userData.graduationYear,
+          department: userData.department,
+          school: userData.school || userData.department,
+          degree: userData.degree,
+          branch: userData.branch || userData.degree,
+          studentId: userData.studentId,
+          currentCompany: userData.currentCompany,
+          currentPosition: userData.currentPosition,
+          jobTitle: userData.jobTitle || userData.currentPosition,
+          location: userData.location,
+          skills: userData.skills,
+          linkedin: userData.linkedin,
+          portfolio: userData.portfolio,
+          github: userData.github || userData.portfolio,
+          bio: userData.bio,
           idToken,
         },
         { headers: { Authorization: `Bearer ${idToken}` } }

@@ -23,7 +23,7 @@ const STEPS = [
  * persists optional onboarding profile metadata via AuthContext.updateProfile.
  */
 const RegisterPage = () => {
-  const { register: registerUser, updateProfile } = useAuth();
+  const { register: registerUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -44,6 +44,7 @@ const RegisterPage = () => {
     formState: { errors },
   } = useForm({
     mode: 'onBlur',
+    shouldUnregister: false,
     defaultValues: {
       role: initialRole,
       graduationYear: selectedRole === 'student' ? '2026' : '2020',
@@ -68,35 +69,43 @@ const RegisterPage = () => {
 
   const onSubmit = async (formData) => {
     setIsSubmitting(true);
-    const basePayload = {
-      firstName: formData.firstName?.trim(),
-      lastName: formData.lastName?.trim(),
+    const firstName = formData.firstName?.trim() || '';
+    const lastName = formData.lastName?.trim() || '';
+    const fullName = [firstName, lastName].filter(Boolean).join(' ');
+    const department = formData.department?.trim() || undefined;
+    const degree = formData.degree?.trim() || undefined;
+    const currentPosition =
+      selectedRole === 'alumni' ? formData.currentPosition?.trim() || undefined : undefined;
+    const portfolioUrl = formData.portfolio?.trim() || undefined;
+
+    const payload = {
+      name: fullName,
+      firstName: firstName || undefined,
+      lastName: lastName || undefined,
       email: formData.email?.trim(),
       password: formData.password,
       role: selectedRole,
       phone: formData.phone?.trim() || undefined,
       graduationYear: formData.graduationYear ? Number(formData.graduationYear) : undefined,
-      department: formData.department?.trim(),
-      degree: formData.degree?.trim(),
+      department,
+      school: department,
+      degree,
+      branch: degree,
       studentId: selectedRole === 'student' ? formData.studentId?.trim() || undefined : undefined,
       currentCompany:
         selectedRole === 'alumni' ? formData.currentCompany?.trim() || undefined : undefined,
-      currentPosition:
-        selectedRole === 'alumni' ? formData.currentPosition?.trim() || undefined : undefined,
-      location: selectedRole === 'alumni' ? formData.location?.trim() || undefined : undefined,
+      currentPosition,
+      jobTitle: currentPosition,
+      location: formData.location?.trim() || undefined,
+      skills,
+      linkedin: formData.linkedin?.trim() || undefined,
+      portfolio: portfolioUrl,
+      github: portfolioUrl,
+      bio: formData.bio?.trim() || undefined,
     };
 
-    const ok = await registerUser(basePayload);
+    const ok = await registerUser(payload);
     if (ok) {
-      const onboardingFields = {};
-      if (skills.length > 0) onboardingFields.skills = skills;
-      if (formData.linkedin?.trim()) onboardingFields.linkedin = formData.linkedin.trim();
-      if (formData.portfolio?.trim()) onboardingFields.github = formData.portfolio.trim();
-      if (formData.bio?.trim()) onboardingFields.bio = formData.bio.trim();
-
-      if (Object.keys(onboardingFields).length > 0) {
-        await updateProfile(onboardingFields);
-      }
       navigate('/dashboard');
     }
     setIsSubmitting(false);
